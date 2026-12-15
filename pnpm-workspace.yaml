@@ -47,15 +47,15 @@ catalog:
   # Must match the version alchemy depends on: the relay overrides its
   # Cloudflare retry policy through this package's Retry service.
   "@distilled.cloud/cloudflare": 1.0.0-rc.18
-  "@effect/atom-react": 4.2.1
-  "@effect/graphql-generator": 4.2.1
-  "@effect/openapi-generator": 4.2.1
-  "@effect/platform-bun": 4.2.1
-  "@effect/platform-node": 4.2.1
-  "@effect/platform-node-shared": 4.2.1
-  "@effect/sql-pg": 4.2.1
-  "@effect/sql-sqlite-do": 4.2.1
-  "@effect/vitest": 4.2.1
+  "@effect/atom-react": 4.2.0
+  "@effect/graphql-generator": 4.2.0
+  "@effect/openapi-generator": 4.2.0
+  "@effect/platform-bun": 4.2.0
+  "@effect/platform-node": 4.2.0
+  "@effect/platform-node-shared": 4.2.0
+  "@effect/sql-pg": 4.2.0
+  "@effect/sql-sqlite-do": 4.2.0
+  "@effect/vitest": 4.2.0
   "@electron-webauthn/macos": 1.3.1
   "@formatjs/intl-displaynames": 6.8.13
   "@formatjs/intl-getcanonicallocales": 2.5.6
@@ -76,7 +76,7 @@ catalog:
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
   alchemy: 2.0.0-beta.85
-  effect: 4.2.1
+  effect: 4.2.0
   electron-webauthn: 1.3.1
   jose: 6.2.2
   jsonc-parser: 3.3.1
@@ -265,7 +265,7 @@ patchedDependencies:
   expo-network@58.0.5: patches/expo-network@58.0.5.patch
   "@clerk/expo-native-components@1.1.3": patches/@clerk__expo-native-components@1.1.3.patch
   "@alchemy.run/test@2.0.0-beta.85": patches/@alchemy.run__test@2.0.0-beta.85.patch
-  "@effect/vitest@4.2.1": patches/@effect__vitest@4.2.1.patch
+  "@effect/vitest@4.2.0": patches/@effect__vitest@4.2.0.patch
   expo-sharing@58.0.23: patches/expo-sharing@58.0.23.patch
   expo-widgets@58.0.29: patches/expo-widgets@58.0.29.patch
   # Android: an RNHostView without a scrolling descendant (an app bar's buttons) is no longer the
@@ -298,7 +298,7 @@ patchedDependencies:
   app-builder-lib@26.16.1: patches/app-builder-lib@26.16.1.patch
   # The spawner takes an injected spawn function (and uses it for taskkill) so Windows launches
   # can run on worker threads: apps/server/src/process/SpawnWorker.ts.
-  "@effect/platform-node-shared@4.2.1": patches/@effect__platform-node-shared@4.2.1.patch
+  "@effect/platform-node-shared@4.2.0": patches/@effect__platform-node-shared@4.2.0.patch
   # Electron net requests never emit "socket", so upstream's idle timeout never fires and a
   # stalled update download hangs forever.
   electron-updater@6.8.9: patches/electron-updater@6.8.9.patch
@@ -312,7 +312,7 @@ patchedDependencies:
   # Android: double-tap zoom no longer cancels itself, and taps near a link open it.
   react-native-pdf-jsi@6.1.0: patches/react-native-pdf-jsi@6.1.0.patch
   # The MCP Events extension (SEP-3415) on effect/ai, until Effect ships it.
-  effect@4.2.1: patches/effect@4.2.1.patch
+  effect@4.2.0: patches/effect@4.2.0.patch
   # A browser test's first tester socket can close before opening on a busy runner; the
   # reconnect then opens but the tester keeps waiting on the dead attempt and fails after 60s.
   # https://github.com/vitest-dev/vitest/issues/10166
@@ -372,6 +372,14 @@ publicHoistPattern:
 
 minimumReleaseAgeExclude:
   - "@legendapp/list@3.9.0"
+  - "@effect/tsgo-darwin-arm64@0.76.2"
+  - "@effect/tsgo-darwin-x64@0.76.2"
+  - "@effect/tsgo-linux-arm64@0.76.2"
+  - "@effect/tsgo-linux-arm@0.76.2"
+  - "@effect/tsgo-linux-x64@0.76.2"
+  - "@effect/tsgo-win32-arm64@0.76.2"
+  - "@effect/tsgo-win32-x64@0.76.2"
+  - "@effect/tsgo@0.76.2"
   - "@anthropic-ai/claude-agent-sdk@0.3.321"
   - "@pierre/diffs@1.7.0-beta.4"
   - "@pierre/highlights@0.5.0"
@@ -381,6 +389,16 @@ minimumReleaseAgeExclude:
   - "@cursor/sdk-linux-x64@1.5.5"
   - "@cursor/sdk-win32-x64@1.5.5"
   - "@cursor/sdk@1.5.5"
+  - "@effect/atom-react@4.2.0"
+  - "@effect/graphql-generator@4.2.0"
+  - "@effect/openapi-generator@4.2.0"
+  - "@effect/platform-bun@4.2.0"
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node@4.2.0"
+  - "@effect/sql-pg@4.2.0"
+  - "@effect/sql-sqlite-do@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - effect@4.2.0
   - "@voidzero-dev/vite-plus-core@8.4.0"
   - "@voidzero-dev/vite-plus-darwin-arm64@1.9.0"
   - "@voidzero-dev/vite-plus-darwin-x64@1.9.0"
