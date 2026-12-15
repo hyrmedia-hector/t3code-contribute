@@ -6791,6 +6791,7 @@ function claudeProposedPlan(input: unknown): string | null {
 }
 
 export interface ClaudeAdapterOptions {
+  readonly apiKeyHelper?: string;
   readonly instanceId: ProviderInstanceId;
   readonly settings: ClaudeSettings;
   readonly modelCatalog?: Effect.Effect<ClaudeModelCatalog>;
@@ -15723,12 +15724,25 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
           const shouldResume =
             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
-          const sdkSettings = withThreadSkillSettings(
+          const threadSettings = withThreadSkillSettings(
             launchArgSettings === undefined
               ? undefined
               : claudeSdkLaunchArgSettings(launchArgSettings),
             mcpOverrides.sdkSettings,
           );
+          const sdkSettings = adapterOptions.apiKeyHelper
+            ? {
+                ...threadSettings,
+                apiKeyHelper: adapterOptions.apiKeyHelper,
+                env: {
+                  ...threadSettings?.env,
+                  ANTHROPIC_BASE_URL:
+                    adapterOptions.environment.LITELLM_PROXY_URL?.trim().replace(/\/+$/, "") ?? "",
+                  ANTHROPIC_API_KEY: "",
+                  ANTHROPIC_AUTH_TOKEN: "",
+                },
+              }
+            : threadSettings;
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
             modelSelection: turnInput.modelSelection,
@@ -18199,7 +18213,12 @@ export const createClaudeAdapter = Effect.fn("ClaudeAdapterDriver.create")(
     input: ProviderAdapterDriverCreateInput<ClaudeSettings>,
     hooks: Pick<
       ClaudeAdapterOptions,
-      "scopedLimitNames" | "onUsageLimits" | "onSessionInit" | "modelCatalog" | "routeModelCatalog"
+      | "apiKeyHelper"
+      | "scopedLimitNames"
+      | "onUsageLimits"
+      | "onSessionInit"
+      | "modelCatalog"
+      | "routeModelCatalog"
     > = {},
   ) {
     const { instanceId, environment, enabled, config } = input;

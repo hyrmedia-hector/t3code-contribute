@@ -46,6 +46,7 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { isGatewayAuthRejection } from "./ProviderAuthRetry.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -851,6 +852,7 @@ export const layer: Layer.Layer<
         // Stored root tool calls still open when the provider runtime was lost; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
+        readonly retryAuth?: boolean;
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
@@ -987,6 +989,12 @@ export const layer: Layer.Layer<
         const checkpointCaptureCommandId = CommandId.make(
           `command:effect:checkpoint.capture:${input.run.id}`,
         );
+        const authRetrySessionId =
+          input.retryAuth &&
+          input.terminal.status === "failed" &&
+          isGatewayAuthRejection(input.terminal.failure)
+            ? input.providerThread.providerSessionId
+            : null;
         // Every settled run, failed or stopped included, captures a rollback point for the next message; enqueue before later starts on this effect lane.
         const finalization = {
           // Stored usage is never older than this run's snapshot, and a report that arrived
@@ -1003,6 +1011,20 @@ export const layer: Layer.Layer<
                 scopeId: input.checkpointScope.id,
               },
             },
+            ...(authRetrySessionId === null
+              ? []
+              : [
+                  {
+                    id: `effect:provider-auth.retry:${input.run.id}`,
+                    commandId: CommandId.make(`command:effect:provider-auth.retry:${input.run.id}`),
+                    threadId: input.run.threadId,
+                    request: {
+                      type: "provider-auth.retry" as const,
+                      sourceRunId: input.run.id,
+                      providerSessionId: authRetrySessionId,
+                    },
+                  },
+                ]),
           ],
           events: [
             ...cascadedSubagentEvents,
@@ -1485,6 +1507,7 @@ export const layer: Layer.Layer<
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
+                retryAuth: input.session.refreshCredentials !== undefined,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
               });

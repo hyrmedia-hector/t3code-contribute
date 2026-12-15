@@ -277,6 +277,7 @@ export const OpenCodeDriver: ProviderDriver<
     enabled,
     usageAccess = Effect.succeed(false),
     config,
+    launchGeneration,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -394,6 +395,7 @@ export const OpenCodeDriver: ProviderDriver<
       serverPassword: effectiveConfig.serverPassword,
       directory: host.paths.cwd,
       environment: processEnv,
+      ...(launchGeneration ? { launchGeneration } : {}),
       // Read at spawn, including after idle expiry. A shared server keeps its
       // setting until it exits so a toggle cannot interrupt another thread.
       disableBackgroundCompaction: Effect.gen(function* () {
@@ -561,6 +563,7 @@ export const OpenCodeDriver: ProviderDriver<
       directory: host.paths.cwd,
       ...(effectiveConfig.serverPassword ? { serverPassword: effectiveConfig.serverPassword } : {}),
       environment: processEnv,
+      ...(launchGeneration ? { launchGeneration } : {}),
     });
     const textGeneration = selectOpenCodeRuntimeTextGeneration(
       resolveRuntime,

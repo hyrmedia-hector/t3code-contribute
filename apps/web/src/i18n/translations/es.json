@@ -15734,6 +15734,14 @@
   "bc0c8d53701032db": "Código fuente",
   "b4f559305d53abfa": "Etiqueta",
   "f127c8501fcc93c3": "p. ej., Trabajo",
+  "3bcc780a070bac56": "Iniciar con LiteLLM",
+  "e137ae4091724f15": [
+    "Ejecuta ",
+    ["driver"],
+    " con `lite` en ",
+    ["environment"],
+    " para usar el inicio de sesión único y los modelos de tu puerta de enlace LiteLLM."
+  ],
   "92dc35c84197a455": "Color de acento",
   "a32bedfa7112003e": "Marcador opcional que se muestra en el selector.",
   "a48b34d1adb829b6": "Añadiendo...",
@@ -18139,6 +18147,8 @@
   "2ae162803828606a": "Estado",
   "c2beebce85252a36": "Nombre visible",
   "502e1de56ce98af5": "Etiqueta de la instancia",
+  "5d0b086c61137003": "No está disponible si T3 administra Codex. Primero cambia a tu propia instalación de Codex.",
+  "0be0987a1a1808f1": "Usa el inicio de sesión único y los modelos de tu puerta de enlace LiteLLM.",
   "9cd256a649ccf009": "Acceso al uso",
   "8b47a54db7cec7b7": ["Acceso al uso de ", ["provider"]],
   "35ec87449559ba42": "Configuración",

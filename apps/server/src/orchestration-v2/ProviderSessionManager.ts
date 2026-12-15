@@ -163,6 +163,7 @@ const delegatedTaskWillWake = (records: {
 
 export const ProviderSessionReleaseReason = Schema.Literals([
   "idle_timeout",
+  "launch_changed",
   "runtime_error",
   "manual_shutdown",
   "server_shutdown",
@@ -289,6 +290,9 @@ export interface ProviderSessionManagerV2Shape {
   readonly close: (
     providerSessionId: ProviderSessionId,
   ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
+  readonly refreshCredentialsIfIdle: (
+    providerSessionId: ProviderSessionId,
+  ) => Effect.Effect<boolean, ProviderSessionManagerV2Error>;
   readonly closeInstance: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
@@ -2072,6 +2076,28 @@ export const layerWithOptions = (
         },
       );
 
+      const releaseStaleSession = Effect.fn("ProviderSessionManager.releaseStaleSession")(
+        function* (entry: LiveSessionEntry, check: Effect.Effect<boolean>) {
+          if (entry.busyTurns.size || !entry.idleFiber) return false;
+          if (
+            entry.runtime.hasPendingBackgroundWork &&
+            (yield* entry.runtime.hasPendingBackgroundWork.pipe(
+              Effect.catchCause(() => Effect.succeed(true)),
+            ))
+          )
+            return false;
+          if (!(yield* check)) return false;
+          const providerSessionId = entry.runtime.providerSessionId;
+          // The probe yields. A turn that started meanwhile owns the process.
+          yield* releaseEntry({
+            providerSessionId,
+            reason: "launch_changed",
+            onlyIfIdleFiber: entry.idleFiber,
+          });
+          return !(yield* Ref.get(sessions)).has(sessionKey(providerSessionId));
+        },
+      );
+
       const withActivityError = <A, E, R>(
         providerSessionId: ProviderSessionId,
         effect: Effect.Effect<A, E, R>,
@@ -3631,7 +3657,7 @@ export const layerWithOptions = (
                 }
               }
               const key = sessionKey(input.providerSessionId);
-              const existing = (yield* Ref.get(sessions)).get(key);
+              let existing = (yield* Ref.get(sessions)).get(key);
               const target = {
                 providerSessionId: input.providerSessionId,
                 instanceId: input.modelSelection.instanceId,
@@ -3639,6 +3665,12 @@ export const layerWithOptions = (
               };
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
+                if (existing.runtime.isLaunchStale) {
+                  yield* releaseStaleSession(existing, existing.runtime.isLaunchStale);
+                  existing = (yield* Ref.get(sessions)).get(key);
+                }
+              }
+              if (existing !== undefined) {
                 const attached = existing.attachedThreadIds.has(input.threadId);
                 if (!attached && !existing.supportsMultipleProviderThreads) {
                   return yield* new ProviderSessionOpenError({
@@ -3897,6 +3929,14 @@ export const layerWithOptions = (
                   }),
               ),
             ),
+        ),
+        refreshCredentialsIfIdle: Effect.fn("ProviderSessionManager.refreshCredentialsIfIdle")(
+          function* (id) {
+            const entry = (yield* Ref.get(sessions)).get(sessionKey(id));
+            return entry?.runtime.refreshCredentials
+              ? yield* releaseStaleSession(entry, entry.runtime.refreshCredentials)
+              : false;
+          },
         ),
         release: releaseEntry,
         holdForTurnStart: Effect.fn("ProviderSessionManager.holdForTurnStart")(function* <A, E, R>(

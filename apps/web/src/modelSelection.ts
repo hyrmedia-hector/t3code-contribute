@@ -74,14 +74,26 @@ export interface AppModelOption {
   isUnavailable?: boolean;
 }
 
+function hasDynamicCatalog(
+  settings: UnifiedSettings,
+  instanceId: ProviderInstanceId,
+  provider: ProviderDriverKind,
+): boolean {
+  return (
+    hasRuntimeModelCatalog(provider) ||
+    settings.providerInstances?.[instanceId]?.launcher === "litellm"
+  );
+}
+
 function appendUnavailableDynamicModelSelection(
   options: AppModelOption[],
   rawModels: ReadonlyArray<ServerProvider["models"][number]>,
   provider: ProviderDriverKind,
+  dynamicCatalog: boolean,
   selectedModel: string | null | undefined,
   hiddenModels: ReadonlyArray<string>,
 ): AppModelOption[] {
-  if (!hasRuntimeModelCatalog(provider)) return options;
+  if (!dynamicCatalog) return options;
   const slug = normalizeCustomModelSlug(selectedModel);
   if (!slug) return options;
   if (isRuntimeModelDefaultAlias(provider, slug)) return options;
@@ -200,6 +212,7 @@ function getAppModelOptions(
     applyInstanceModelPreferences(options, preferences),
     rawModels,
     provider,
+    hasDynamicCatalog(settings, defaultInstanceId, provider),
     selectedModel,
     preferences.hiddenModels,
   );
@@ -247,6 +260,7 @@ export function getAppModelOptionsForInstance(
     ),
     entry.models,
     entry.driverKind,
+    hasDynamicCatalog(settings, entry.instanceId, entry.driverKind),
     selectedModel,
     preferences.hiddenModels,
   );
@@ -292,7 +306,10 @@ export function resolveAppModelSelectionForInstance(
   if (resolvedSelection) {
     return resolvedSelection;
   }
-  if (resolutionOptions?.preserveUnavailableSelection && hasRuntimeModelCatalog(entry.driverKind)) {
+  if (
+    resolutionOptions?.preserveUnavailableSelection &&
+    hasDynamicCatalog(settings, entry.instanceId, entry.driverKind)
+  ) {
     const unavailableSelection = normalizeCustomModelSlug(selectedModel);
     const hiddenModels = readInstanceModelPreferences(settings, entry.instanceId).hiddenModels;
     if (

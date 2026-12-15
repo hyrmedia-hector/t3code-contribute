@@ -42,6 +42,11 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     cause: Schema.optional(Schema.Literal("provider_exit")),
   }),
   Schema.Struct({
+    type: Schema.Literal("provider-auth.retry"),
+    sourceRunId: RunId,
+    providerSessionId: ProviderSessionId,
+  }),
+  Schema.Struct({
     type: Schema.Literal("provider-session.detach"),
     providerSessionId: ProviderSessionId,
     detail: Schema.optional(Schema.String),

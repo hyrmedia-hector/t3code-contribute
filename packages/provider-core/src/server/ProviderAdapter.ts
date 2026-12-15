@@ -812,6 +812,10 @@ export interface ProviderAdapterSessionRuntime {
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
   readonly providerSession: OrchestrationV2ProviderSession;
+  /** Check before reusing an idle process whose credentials or model list can change. */
+  readonly isLaunchStale?: Effect.Effect<boolean>;
+  /** Verify the refreshed credential before retrying a rejected turn. */
+  readonly refreshCredentials?: Effect.Effect<boolean>;
   /** False keeps conversations alive when the provider cannot restore them after a restart. */
   readonly canResumeAfterRestart?: boolean;
   /** How long an idle session stays open, when the provider does useful work while idle. */

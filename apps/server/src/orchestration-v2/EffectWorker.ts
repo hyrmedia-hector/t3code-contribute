@@ -34,6 +34,7 @@ import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationServic
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
+import { retryAfterGatewayAuthRejection } from "./ProviderAuthRetry.ts";
 
 const isProviderTurnControlError = Schema.is(ProviderTurnControlService.ProviderTurnControlError);
 
@@ -191,6 +192,23 @@ export const layerExecutor: Layer.Layer<
               ),
             );
           }
+          case "provider-auth.retry":
+            return retryAfterGatewayAuthRejection({
+              threads,
+              providerSessions,
+              threadId: effect.threadId,
+              sourceRunId: effect.request.sourceRunId,
+              providerSessionId: effect.request.providerSessionId,
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationEffectExecutionError({
+                    effectId: effect.id,
+                    effectType: effect.request.type,
+                    cause,
+                  }),
+              ),
+            );
           case "provider-session.detach": {
             const { handoffRunId } = effect.request;
             const detach = providerSessions.detach({

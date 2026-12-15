@@ -156,6 +156,40 @@ describe("AddProviderInstanceDialog environment routing", () => {
     });
   });
 
+  it("keeps LiteLLM opt-in and starts SSO on the selected environment", async () => {
+    setup();
+    await using _screen = await render(dialog());
+    await click("Configure manually");
+    const toggle = () =>
+      act(async () =>
+        document.querySelector<HTMLLabelElement>('label[for="add-provider-litellm"]')!.click(),
+      );
+    await toggle();
+    await type("#add-provider-litellm-url", "https://gateway.example");
+    await type("#add-provider-label", "Work");
+    await toggle();
+    expect(document.querySelector("#add-provider-litellm-url")).toBeNull();
+    expect(input("#add-provider-label").value).toBe("Work");
+    await toggle();
+    await click("Next");
+    await click("Continue to sign-in");
+    expect(settingsHooks.mutate).toHaveBeenCalledWith({
+      operation: "create",
+      instanceId: "codex_work",
+      instance: {
+        driver: "codex",
+        enabled: true,
+        displayName: "Work",
+        config: { setupMode: "existing" },
+        launcher: "litellm",
+        environment: [
+          { name: "LITELLM_PROXY_URL", value: "https://gateway.example", sensitive: false },
+        ],
+      },
+    });
+    expect(signInStep()?.textContent).toContain("remote-device/codex_work");
+  });
+
   it("awaits an atomic create before closing and retains prepared ACP metadata", async () => {
     setup();
     const mutation = deferred<{ readonly _tag: "Success"; readonly value: unknown }>();

@@ -17117,6 +17117,14 @@
   "bc0c8d53701032db": "Źródło",
   "b4f559305d53abfa": "Etykieta",
   "f127c8501fcc93c3": "np. Praca",
+  "3bcc780a070bac56": "Uruchom przez LiteLLM",
+  "e137ae4091724f15": [
+    "Uruchamia ",
+    ["driver"],
+    " za pomocą `lite` w środowisku ",
+    ["environment"],
+    " i korzysta z logowania SSO oraz modeli bramy LiteLLM."
+  ],
   "92dc35c84197a455": "Kolor akcentu",
   "a32bedfa7112003e": "Opcjonalny znacznik wyświetlany w selektorze.",
   "a48b34d1adb829b6": "Dodawanie...",
@@ -19608,6 +19616,8 @@
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Nazwa wyświetlana",
   "502e1de56ce98af5": "Etykieta instancji",
+  "5d0b086c61137003": "Opcja niedostępna, gdy T3 zarządza programem Codex. Najpierw przełącz się na własną instalację Codex.",
+  "0be0987a1a1808f1": "Korzysta z logowania SSO i modeli bramy LiteLLM.",
   "9cd256a649ccf009": "Dostęp do użycia",
   "8b47a54db7cec7b7": ["Dostęp do użycia dla ", ["provider"]],
   "35ec87449559ba42": "Konfiguracja",

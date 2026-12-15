@@ -39,6 +39,7 @@ import { Badge } from "../ui/badge";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
 import { RadioGroup } from "../ui/radio-group";
+import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { providerClients } from "./providerDriverMeta";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
@@ -53,6 +54,8 @@ import {
   resolveAcpRegistryWizardNavigation,
   resolveWizardNavigation,
   updateProviderIdentityDraft,
+  LITELLM_LAUNCHER_DRIVERS,
+  setLiteLLMLauncher,
   type ProviderIdentityDraft,
   type WizardNavigation,
 } from "./AddProviderInstanceDialog.logic";
@@ -225,7 +228,11 @@ export function AddProviderInstanceDialog({
     accentColor: "",
     instanceIdOverride: null,
   };
-  const { label, accentColor, instanceIdOverride } = identityByDriver[driver] ?? defaultIdentity;
+  const identityDraft = identityByDriver[driver] ?? defaultIdentity;
+  const { label, accentColor, instanceIdOverride } = identityDraft;
+  const driverLocks = managedInstanceLocks(managedPolicy, driver, m);
+  const supportsLiteLLM = LITELLM_LAUNCHER_DRIVERS.has(driver) && !driverLocks;
+  const liteLLM = supportsLiteLLM && identityDraft.liteLLM === true;
   const instanceId =
     instanceIdOverride ??
     deriveAvailableInstanceId(
@@ -380,9 +387,6 @@ export function AddProviderInstanceDialog({
     setHasAttemptedSubmit(false);
   };
 
-  // A policy that owns this driver's launch settings also rules out ChatGPT's own runtime.
-  const driverLocks = managedInstanceLocks(managedPolicy, driver, m);
-
   // `signIn` moves on to the new instance's sign-in instead of closing, as Sign in to Codex does.
   const handleSave = async ({ signIn = false } = {}) => {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
@@ -397,6 +401,7 @@ export function AddProviderInstanceDialog({
     const hasConfig = Object.keys(config).length > 0;
     const normalizedAccentColor = normalizeProviderAccentColor(accentColor);
 
+    const gatewayUrl = liteLLM && identityDraft.gatewayUrl?.trim();
     const nextInstance: ProviderInstanceConfig = {
       driver,
       enabled: true,
@@ -404,6 +409,10 @@ export function AddProviderInstanceDialog({
       ...(normalizedAccentColor ? { accentColor: normalizedAccentColor } : {}),
       ...(hasConfig ? { config } : {}),
       ...(isLocalAcp && localEnvironment.length > 0 ? { environment: localEnvironment } : {}),
+      ...(liteLLM ? { launcher: "litellm" as const } : {}),
+      ...(gatewayUrl
+        ? { environment: [{ name: "LITELLM_PROXY_URL", value: gatewayUrl, sensitive: false }] }
+        : {}),
     };
     const brandedId = ProviderInstanceId.make(instanceId);
     setIsSaving(true);
@@ -426,7 +435,7 @@ export function AddProviderInstanceDialog({
       return;
     }
     onCreated?.(brandedId, driver);
-    if (signIn || (isAcpRegistry && !isLocalAcp)) {
+    if (liteLLM || signIn || (isAcpRegistry && !isLocalAcp)) {
       setCreatedInstanceId(brandedId);
       setIsSaving(false);
       setWizardStep(2);
@@ -484,7 +493,8 @@ export function AddProviderInstanceDialog({
               currentStep={wizardStep}
               summaries={wizardStepSummaries}
               instanceIdError={instanceIdError}
-              disabled={isSaving || isPreparingRegistryAgent}
+              steps={createdInstanceId ? ACP_REGISTRY_WIZARD_STEPS : ADD_PROVIDER_WIZARD_STEPS}
+              disabled={isSaving || isPreparingRegistryAgent || createdInstanceId !== null}
               onNavigation={applyWizardNavigation}
             />
           )}
@@ -730,6 +740,52 @@ export function AddProviderInstanceDialog({
                     />
                   }
                 />
+                {supportsLiteLLM ? (
+                  <SettingsRow
+                    title={
+                      <label htmlFor="add-provider-litellm">{gt`Launch through LiteLLM`}</label>
+                    }
+                    description={
+                      <span id="add-provider-litellm-description">
+                        {gt`Runs ${{ driver: driverOption.label }} with \`lite\` on ${{ environment: environmentLabel }}, so it uses your LiteLLM gateway's SSO sign-in and models.`}
+                      </span>
+                    }
+                    control={
+                      <Switch
+                        id="add-provider-litellm"
+                        aria-describedby="add-provider-litellm-description"
+                        checked={liteLLM}
+                        onCheckedChange={(checked) =>
+                          setIdentityDraft(
+                            setLiteLLMLauncher(identityDraft, driverOption.label, checked),
+                          )
+                        }
+                      />
+                    }
+                  />
+                ) : null}
+                {liteLLM ? (
+                  <SettingsRow
+                    title={
+                      <label htmlFor="add-provider-litellm-url">
+                        <T>Gateway URL</T>
+                      </label>
+                    }
+                    description={gt`Optional`}
+                    control={
+                      <Input
+                        id="add-provider-litellm-url"
+                        type="url"
+                        size="sm"
+                        className="w-full @min-[32rem]/settings-row:w-56"
+                        placeholder="https://litellm.example.com"
+                        value={identityDraft.gatewayUrl ?? ""}
+                        onChange={(event) => setIdentityDraft({ gatewayUrl: event.target.value })}
+                        onKeyDown={handleIdentityKeyDown}
+                      />
+                    }
+                  />
+                ) : null}
                 <SettingsRow
                   title={gt`Accent color`}
                   description={gt`Optional marker shown in the picker.`}
@@ -782,7 +838,7 @@ export function AddProviderInstanceDialog({
               >
                 {wizardStep === 0 ? gt`Cancel` : gt`Back`}
               </Button>
-              {wizardStep === 0 && driver === "codex" ? (
+              {wizardStep === 0 && driver === "codex" && !liteLLM ? (
                 <>
                   <Button variant="outline" size="sm" onClick={() => navigateToStep(1)}>
                     <T>Configure manually</T>
@@ -811,7 +867,7 @@ export function AddProviderInstanceDialog({
                 >
                   {isSaving
                     ? gt`Adding...`
-                    : isAcpRegistry && !isLocalAcp
+                    : (isAcpRegistry && !isLocalAcp) || liteLLM
                       ? gt`Continue to sign-in`
                       : gt`Add instance`}
                 </Button>

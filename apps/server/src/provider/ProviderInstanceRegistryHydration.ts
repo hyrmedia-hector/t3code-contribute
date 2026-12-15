@@ -202,8 +202,13 @@ export const layer: Layer.Layer<
     const layerMutable = ProviderInstanceRegistry.layer({
       drivers: BUILT_IN_DRIVERS,
       configMap: initialConfigMap,
-      blockedReason: (driver) =>
-        ManagedProviders.disallowedDriverReason(serverSettings.managedPolicy, driver),
+      blockedReason: (driver, launcher) => {
+        const policy = serverSettings.managedPolicy;
+        if (launcher && policy?.limits?.providers?.lockedInstanceFields?.[driver]?.length) {
+          return "Your administrator manages how this provider starts. Turn off the launcher.";
+        }
+        return ManagedProviders.disallowedDriverReason(policy, driver);
+      },
     }).pipe(
       Layer.provide(ProviderOrchestrationAdapterInfrastructure.layer),
       Layer.provide(AcpRegistrySupport.layerFromHost),

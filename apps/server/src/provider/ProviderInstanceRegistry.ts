@@ -248,7 +248,10 @@ const resolveEntryEnabled = (entry: ProviderInstanceConfig, typedConfig: unknown
   return entry.enabled ?? providerInstanceConfigEnabledFlag(typedConfig) ?? true;
 };
 
-type BlockedReason = (driver: ProviderDriverKind) => string | undefined;
+type BlockedReason = (
+  driver: ProviderDriverKind,
+  launcher: ProviderInstanceConfig["launcher"],
+) => string | undefined;
 
 // The enabled state `buildEntry` decodes, so a disabled instance never reads its secrets.
 const isEntryEnabled = Effect.fn("ProviderInstanceRegistry.isEntryEnabled")(function* <R>(
@@ -290,7 +293,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     deferSecrets,
     carriedSecrets,
   } = input;
-  const blocked = input.blockedReason(entry.driver);
+  const blocked = input.blockedReason(entry.driver, entry.launcher);
   if (blocked !== undefined) {
     return {
       kind: "unavailable" as const,
@@ -343,6 +346,20 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   }
 
   const typedConfig = decodeResult.success;
+  const create =
+    entry.launcher === undefined ? driver.create : driver.launchers?.[entry.launcher]?.create;
+  if (!create) {
+    return {
+      kind: "unavailable" as const,
+      snapshot: yield* buildUnavailableProviderSnapshot({
+        driverKind: entry.driver,
+        instanceId,
+        displayName: entry.displayName,
+        accentColor: entry.accentColor,
+        reason: `Driver '${entry.driver}' cannot run through the '${entry.launcher}' launcher.`,
+      }),
+    };
+  }
   const enabled = resolveEntryEnabled(entry, typedConfig);
   if (deferSecrets && enabled && secretReferencesOf(driversById, entry).length > 0) {
     return {
@@ -383,20 +400,16 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   const childScope = yield* Scope.fork(parentScope);
   let usageAccess = entry.usageAccess === "allowed";
 
-  const createResult = yield* driver
-    .create({
-      instanceId,
-      displayName: entry.displayName,
-      accentColor: entry.accentColor,
-      environment: secrets.environment,
-      enabled,
-      usageAccess: Effect.sync(() => usageAccess),
-      config:
-        secrets.config.length === 0
-          ? typedConfig
-          : withSettingsSecrets(typedConfig, secrets.config),
-    })
-    .pipe(Effect.provideService(Scope.Scope, childScope), Effect.result);
+  const createResult = yield* create({
+    instanceId,
+    displayName: entry.displayName,
+    accentColor: entry.accentColor,
+    environment: secrets.environment,
+    enabled,
+    usageAccess: Effect.sync(() => usageAccess),
+    config:
+      secrets.config.length === 0 ? typedConfig : withSettingsSecrets(typedConfig, secrets.config),
+  }).pipe(Effect.provideService(Scope.Scope, childScope), Effect.result);
   if (createResult._tag === "Failure") {
     yield* Effect.logError("Failed to create provider instance", {
       instanceId: rawInstanceId,

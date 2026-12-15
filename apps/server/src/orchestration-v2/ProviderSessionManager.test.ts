@@ -444,6 +444,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       readonly providerSessionId: ProviderSessionId;
       readonly initialProviderItemIdentityVersion?: 2;
     }) => Effect.Effect<void>;
+    readonly isLaunchStale?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
@@ -578,6 +579,9 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           ...(options.runtimeIdleTimeoutMs === undefined
             ? {}
             : { idleTimeoutMs: options.runtimeIdleTimeoutMs }),
+          ...(options.isLaunchStale
+            ? { isLaunchStale: options.isLaunchStale, refreshCredentials: Effect.succeed(true) }
+            : {}),
           ...(options.hasPendingBackgroundWork === undefined
             ? {}
             : { hasPendingBackgroundWork: options.hasPendingBackgroundWork }),
@@ -656,6 +660,7 @@ function layerTest(input: {
     readonly armed: Ref.Ref<boolean>;
     readonly paused: Deferred.Deferred<void>;
   };
+  readonly isLaunchStale?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
@@ -713,6 +718,7 @@ function layerTest(input: {
       ...(input.startupPhase === undefined ? {} : { startupPhase: input.startupPhase }),
       ...(input.mcpConfigs === undefined ? {} : { mcpConfigs: input.mcpConfigs }),
       ...(input.beforeOpen === undefined ? {} : { beforeOpen: input.beforeOpen }),
+      ...(input.isLaunchStale ? { isLaunchStale: input.isLaunchStale } : {}),
       ...(input.hasPendingBackgroundWork === undefined
         ? {}
         : { hasPendingBackgroundWork: input.hasPendingBackgroundWork }),
@@ -2658,6 +2664,53 @@ it.effect("ProviderSessionManagerV2 refreshes a pinned idle session on command_o
         }),
       ),
       Effect.scoped,
+    );
+  }),
+);
+
+it.effect("ProviderSessionManagerV2 replaces an idle session after its key is renewed", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const stale = yield* Ref.make(false);
+    const busy = yield* Ref.make(false);
+    const effect = Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-provider-session-manager-renewed-key");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const open = manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+      const first = yield* open;
+      assert.strictEqual(yield* open, first);
+      yield* Ref.set(stale, true);
+      yield* Ref.set(busy, true);
+      assert.strictEqual(yield* open, first);
+      assert.isFalse(yield* manager.refreshCredentialsIfIdle(providerSessionId));
+      yield* Ref.set(busy, false);
+      assert.notStrictEqual(yield* open, first);
+      assert.deepEqual(
+        [(yield* Ref.get(state)).openCount, (yield* Ref.get(state)).closeCount],
+        [2, 1],
+      );
+    });
+
+    yield* effect.pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 60_000,
+          isLaunchStale: Ref.get(stale),
+          hasPendingBackgroundWork: Ref.get(busy),
+        }),
+      ),
     );
   }),
 );

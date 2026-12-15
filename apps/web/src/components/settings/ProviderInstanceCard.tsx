@@ -67,6 +67,7 @@ import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
+import { LITELLM_LAUNCHER_DRIVERS } from "./AddProviderInstanceDialog.logic";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
@@ -1003,6 +1004,12 @@ export function ProviderInstanceCard({
     onUpdate({ ...instance, enabled: value });
   };
 
+  const managedCodex =
+    instance.driver === "codex" && readCodexSetupMode(instance.config) === "managed";
+  const updateLiteLLMLauncher = (liteLLM: boolean) => {
+    const { launcher: _omit, ...rest } = instance;
+    onUpdate(liteLLM ? { ...rest, launcher: "litellm" } : rest);
+  };
   const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
     (presentation) => presentation.driverKind === instance.driver,
   );
@@ -1470,6 +1477,29 @@ export function ProviderInstanceCard({
             </div>
           }
         />
+        {(LITELLM_LAUNCHER_DRIVERS.has(instance.driver) && !instanceLocks) ||
+        instance.launcher === "litellm" ? (
+          <SettingsRow
+            title={
+              <label htmlFor={`provider-instance-${instanceId}-litellm`}>
+                {gt`Launch through LiteLLM`}
+              </label>
+            }
+            description={
+              managedCodex
+                ? gt`Not available for a T3-managed Codex. Switch its setup to your own Codex first.`
+                : gt`Uses your LiteLLM gateway's SSO sign-in and models.`
+            }
+            control={
+              <Switch
+                id={`provider-instance-${instanceId}-litellm`}
+                checked={instance.launcher === "litellm"}
+                disabled={readOnly || (managedCodex && instance.launcher !== "litellm")}
+                onCheckedChange={updateLiteLLMLauncher}
+              />
+            }
+          />
+        ) : null}
         {readsUsage ? (
           <SettingsRow
             title={gt`Usage access`}
@@ -1519,7 +1549,7 @@ export function ProviderInstanceCard({
         </SettingsSection>
       ) : null}
 
-      {instance.driver === "codex" && readCodexSetupMode(instance.config) === "managed" ? (
+      {managedCodex ? (
         <div
           inert={readOnly}
           aria-disabled={readOnly || undefined}

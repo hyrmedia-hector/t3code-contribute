@@ -8,6 +8,7 @@ import type {
   ProviderDriverKind,
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
+  ProviderInstanceLauncher,
   ProviderRuntimeModeLimit,
   ServerProvider,
   ServerProviderWorkspaceSnapshot,
@@ -130,6 +131,9 @@ export interface ProviderDriverCreateInput<Config> {
    */
   readonly usageAccess?: Effect.Effect<boolean>;
   readonly config: Config;
+  /** Processes started by a launcher can outlive the credential or model list they received. */
+  readonly launchGeneration?: Effect.Effect<string | undefined>;
+  readonly apiKeyHelper?: string;
 }
 
 /** create calls with different instanceId/config must share no mutable state. */
@@ -144,6 +148,10 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {
     input: ProviderDriverCreateInput<Config>,
   ) => Effect.Effect<ProviderInstance, ProviderDriverError, R | Scope.Scope>;
   readonly usage?: ProviderUsageReader<Config, UsageR>;
+  /** Variants of this driver that start its CLI through a launcher such as `lite`. */
+  readonly launchers?: Partial<
+    Record<ProviderInstanceLauncher, Pick<ProviderDriver<Config, R, UsageR>, "create">>
+  >;
 }
 
 export type AnyProviderDriver<R = never, UsageR = unknown> = ProviderDriver<any, R, UsageR>;

@@ -147,6 +147,7 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   readonly serverPassword: string;
   readonly directory: string;
   readonly environment: NodeJS.ProcessEnv;
+  readonly launchGeneration?: Effect.Effect<string | undefined>;
   readonly disableBackgroundCompaction?: Effect.Effect<boolean>;
 }) {
   const opencode = yield* OpenCode2Client.OpenCode2Client;
@@ -193,6 +194,7 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   const password = yield* generatePassword;
   const owner = yield* OpenCodeServerOwner.make({
     binaryPath: input.binaryPath,
+    ...(input.launchGeneration ? { launchGeneration: input.launchGeneration } : {}),
     directory: input.directory,
     environment: Effect.map(input.disableBackgroundCompaction ?? Effect.succeed(false), (disable) =>
       serverEnvironment(input.environment, password, disable),

@@ -100,6 +100,7 @@ function makeTestSessionManager(
     release,
     detach: unused,
     holdForTurnStart: (_input, effect) => effect,
+    refreshCredentialsIfIdle: unused,
     releaseUnlessBusy: unused,
     otherWorkingThreads: () => Effect.succeed([]),
     forgetLoadedProviderThread: () => Effect.void,

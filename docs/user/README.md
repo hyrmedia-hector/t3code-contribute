@@ -87,6 +87,7 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 
 ### Providers
 
+- [LiteLLM](./providers-litellm.md) — Use a gateway with Claude Code, Codex, OpenCode, or Pi.
 - [Codex](./providers-codex.md) — ChatGPT sign-in, CLI/shadow-home multi-account, image generation, async questions, Daybreak.
 - [Claude](./providers-claude.md) — Multi-account `CLAUDE_CONFIG_DIR`, idle compaction, skills, MCP OAuth, Claude in Chrome, OpenRouter.
 - [Grok Build](./providers-grok.md) — SDK sign-in, existing threads, MCP/plugins, and permissions.

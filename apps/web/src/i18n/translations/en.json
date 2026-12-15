@@ -15543,6 +15543,14 @@
   "bc0c8d53701032db": "Source",
   "b4f559305d53abfa": "Label",
   "f127c8501fcc93c3": "e.g. Work",
+  "3bcc780a070bac56": "Launch through LiteLLM",
+  "e137ae4091724f15": [
+    "Runs ",
+    ["driver"],
+    " with `lite` on ",
+    ["environment"],
+    ", so it uses your LiteLLM gateway's SSO sign-in and models."
+  ],
   "92dc35c84197a455": "Accent color",
   "a32bedfa7112003e": "Optional marker shown in the picker.",
   "a48b34d1adb829b6": "Adding...",
@@ -17927,6 +17935,8 @@
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Display name",
   "502e1de56ce98af5": "Instance label",
+  "5d0b086c61137003": "Not available for a T3-managed Codex. Switch its setup to your own Codex first.",
+  "0be0987a1a1808f1": "Uses your LiteLLM gateway's SSO sign-in and models.",
   "9cd256a649ccf009": "Usage access",
   "8b47a54db7cec7b7": ["Usage access for ", ["provider"]],
   "35ec87449559ba42": "Setup",
