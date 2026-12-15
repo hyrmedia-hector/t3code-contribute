@@ -1,6 +1,7 @@
 import { SettingsGroup } from "./SettingsGroup";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
+  supportsLiteLLMRequestTags,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
   AuthOrchestrationReadScope,
@@ -57,6 +58,8 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
+import { DraftInput } from "../ui/draft-input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
@@ -142,6 +145,78 @@ import {
   resolveSelectedProviderEnvironmentId,
 } from "./ProviderSettingsPanel.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+const LITELLM_DEFAULT_TAG_MODES = [
+  { value: "repo", label: msg`Repository name (repo:name)` },
+  { value: "custom", label: msg`Custom` },
+  { value: "off", label: msg`Off` },
+] as const;
+
+function LiteLLMDefaultRequestTagRow(props: {
+  value: UnifiedSettings["liteLLMDefaultRequestTag"];
+  disabled: boolean;
+  onChange: (value: UnifiedSettings["liteLLMDefaultRequestTag"]) => void;
+}) {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const m = useMessages();
+  return (
+    <SettingsRow
+      {...searchableSetting("litellm-default-request-tag")}
+      description={gt`Adds the project name and linked Jira issues to LiteLLM turns. Off sends only tags set on the thread.`}
+      control={
+        <div
+          inert={props.disabled}
+          aria-disabled={props.disabled || undefined}
+          className={cn(
+            "flex w-full flex-col gap-2 sm:w-64",
+            props.disabled && "opacity-50 select-none",
+          )}
+        >
+          <Select
+            value={props.value.mode}
+            onValueChange={(mode) => {
+              const next = LITELLM_DEFAULT_TAG_MODES.find((candidate) => candidate.value === mode);
+              if (next) props.onChange({ ...props.value, mode: next.value });
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label={gt`LiteLLM default request tag`}
+            >
+              <SelectValue>
+                {(value: string | null) =>
+                  m(LITELLM_DEFAULT_TAG_MODES.find((mode) => mode.value === value)?.label ?? "")
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              {LITELLM_DEFAULT_TAG_MODES.map((mode) => (
+                <SelectItem hideIndicator key={mode.value} value={mode.value}>
+                  {m(mode.label)}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+          {props.value.mode === "custom" ? (
+            <DraftInput
+              nativeInput
+              size="sm"
+              className="w-full"
+              aria-label={gt`Custom LiteLLM default request tag`}
+              placeholder={gt`Tag`}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={props.value.custom}
+              onCommit={(custom) => props.onChange({ ...props.value, custom: custom.trim() })}
+            />
+          ) : null}
+        </div>
+      }
+    />
+  );
+}
 
 function providerInstanceName(instance: ProviderInstanceConfig): string {
   return (
@@ -387,6 +462,7 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
       !target.scoped &&
       (searchTargetId === searchableSetting("provider-health-check-interval").id ||
         searchTargetId === searchableSetting("provider-auto-update").id ||
+        searchTargetId === searchableSetting("litellm-default-request-tag").id ||
         searchTargetId === searchableSetting("usage-providers").id) &&
       !selectedEnvironmentCanRenderSettings &&
       searchableEnvironmentId !== undefined
@@ -1268,6 +1344,13 @@ export function EnvironmentProviderSettings({
           }
         />
         <CompactIdleThreadsRow />
+        {Object.values(settings.providerInstances ?? {}).some(supportsLiteLLMRequestTags) ? (
+          <LiteLLMDefaultRequestTagRow
+            value={settings.liteLLMDefaultRequestTag}
+            disabled={!canWriteSettings}
+            onChange={(liteLLMDefaultRequestTag) => updateSettings({ liteLLMDefaultRequestTag })}
+          />
+        ) : null}
       </SettingsSection>
 
       {isAddInstanceDialogOpen && !readOnly ? (

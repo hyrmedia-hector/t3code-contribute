@@ -625,6 +625,7 @@ const launchesThread = McpToolAccess.startsThreads(
           )?.supportedRuntimeModes,
         });
       }
+      const requestTags = input.requestTags ?? caller?.requestTags;
       const result = yield* ThreadMessageIntake.launchThread({
         commandId,
         threadId,
@@ -635,6 +636,7 @@ const launchesThread = McpToolAccess.startsThreads(
         modelSelection,
         runtimeMode: startedRuntimeMode,
         interactionMode,
+        ...(requestTags === undefined ? {} : { requestTags }),
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
         workspaceStrategy: strategy ?? { type: "root" },

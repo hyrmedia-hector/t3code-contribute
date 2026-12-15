@@ -57,6 +57,8 @@ import {
   AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   clampManagedRuntimeMode,
+  parseLiteLLMRequestTags,
+  supportsLiteLLMRequestTags,
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -65,7 +67,11 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
@@ -301,6 +307,8 @@ import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
 import {
@@ -1109,6 +1117,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
   const navigate = useNavigate();
+  const setComposerDraftRequestTags = useComposerDraftStore((store) => store.setRequestTags);
+  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
+  const commitThreadRequestTags = (text: string) => {
+    if (!activeThread) return;
+    void updateThreadMetadata({
+      environmentId,
+      input: { threadId: activeThread.id, requestTags: parseLiteLLMRequestTags(text) },
+    }).then((result) => {
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add({
+          type: "error",
+          title: gt`Failed to update tags`,
+          description: error instanceof Error ? error.message : gt`An error occurred.`,
+        });
+      }
+    });
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts or releases server attachment uploads as upload capability, limits and draft attachments change
   useEffect(() => {
@@ -3191,6 +3219,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
+  const requestTagsSupported = supportsLiteLLMRequestTags(
+    settings.providerInstances?.[selectedInstanceId],
+  );
+  const requestTagsControl = requestTagsSupported
+    ? routeKind === "server" && activeThread
+      ? {
+          value: activeThread.requestTags.join(", "),
+          onCommit: commitThreadRequestTags,
+        }
+      : {
+          value: composerDraft.requestTags,
+          onCommit: (text: string) => setComposerDraftRequestTags(composerDraftTarget, text),
+        }
+    : null;
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
@@ -3240,6 +3282,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
+        requestTags={requestTagsControl}
       />
     </RuntimeModeLimitsTargetContext>
   );

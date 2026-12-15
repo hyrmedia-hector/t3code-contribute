@@ -73,6 +73,16 @@ export const ProviderAdapterRuntimePolicy = Schema.Struct({
    * it; adapters use it to refuse native mode choices a user makes beside T3 Code's own.
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
+  /** The thread's LiteLLM request tags; only a LiteLLM launcher sends them. */
+  requestTags: Schema.optional(Schema.Array(Schema.String)),
+  requestTagContext: Schema.optional(
+    Schema.Struct({
+      projectTitle: Schema.optional(Schema.String),
+      jiraIssueKeys: Schema.Array(Schema.String),
+    }),
+  ),
+  /** Extra environment for the harness processes this session spawns. */
+  launchEnvironment: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   workspace: Schema.optional(ProviderAdapterRuntimeWorkspace),
 });
 export type ProviderAdapterRuntimePolicy = typeof ProviderAdapterRuntimePolicy.Type;
@@ -812,8 +822,8 @@ export interface ProviderAdapterSessionRuntime {
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
   readonly providerSession: OrchestrationV2ProviderSession;
-  /** Check before reusing an idle process whose credentials or model list can change. */
-  readonly isLaunchStale?: Effect.Effect<boolean>;
+  /** Check for changes to the credentials, models or request tags before reusing an idle process. */
+  readonly isLaunchStale?: (policy: ProviderAdapterRuntimePolicy) => Effect.Effect<boolean>;
   /** Verify the refreshed credential before retrying a rejected turn. */
   readonly refreshCredentials?: Effect.Effect<boolean>;
   /** False keeps conversations alive when the provider cannot restore them after a restart. */
@@ -1037,6 +1047,7 @@ export class ProviderAdapter extends Context.Service<
     readonly requiresInstallationWhileRunning?: boolean;
     /** Captured before opening each shared runtime. */
     readonly viewedIdlePolicy?: () => ViewedIdlePolicy;
+    readonly supportsRequestTags?: boolean;
     readonly getCapabilities: () => Effect.Effect<
       OrchestrationV2ProviderCapabilities,
       ProviderAdapterError

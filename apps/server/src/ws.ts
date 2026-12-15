@@ -3763,6 +3763,9 @@ const layerWsRpc = (
                         modelSelection: input.modelSelection,
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
+                        ...(input.requestTags === undefined
+                          ? {}
+                          : { requestTags: input.requestTags }),
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
                         ...(input.initialMessage === undefined

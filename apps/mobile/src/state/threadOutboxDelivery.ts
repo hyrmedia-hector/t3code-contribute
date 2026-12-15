@@ -561,6 +561,9 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
                   ? { repositories: queuedMessage.creation.repositories }
                   : {}),
               },
+              ...(queuedMessage.creation.requestTags
+                ? { requestTags: queuedMessage.creation.requestTags }
+                : {}),
             }
           : {}),
       });
@@ -1255,6 +1258,7 @@ export function createThreadOutboxDelivery(): {
           ...(workspace.repositories === undefined
             ? {}
             : { worktreeRepositories: workspace.repositories }),
+          ...(creation.requestTags ? { requestTags: creation.requestTags } : {}),
         },
         m,
       ),

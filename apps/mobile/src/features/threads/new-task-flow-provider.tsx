@@ -102,6 +102,7 @@ import {
   workspaceFolderName,
 } from "./new-task-project-selection";
 import { useNewTaskProjectDefaults } from "./use-new-task-project-defaults";
+import { supportsLiteLLMRequestTags } from "@t3tools/contracts";
 import { resolveNewThreadRuntimeMode } from "./thread-settings-options";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
 import {
@@ -182,6 +183,7 @@ type NewTaskFlowContextValue = {
   readonly availableBranches: ReadonlyArray<VcsRef>;
   readonly currentCheckoutBranchName: string | null;
   readonly runtimeMode: RuntimeMode;
+  readonly requestTags: ReadonlyArray<string>;
   readonly expandedProvider: string | null;
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -237,11 +239,14 @@ type NewTaskFlowContextValue = {
   readonly setSubmitting: (value: boolean) => void;
   readonly loadBranches: () => void;
   readonly setRuntimeMode: (value: RuntimeMode) => void;
+  readonly setRequestTags: (value: ReadonlyArray<string>) => void;
   readonly setSelectedModelOptions: (
     value: ReadonlyArray<ProviderOptionSelection> | undefined,
   ) => void;
   readonly setExpandedProvider: (value: string | null) => void;
 };
+
+const NO_REQUEST_TAGS: ReadonlyArray<string> = [];
 
 const NewTaskFlowContext = React.createContext<NewTaskFlowContextValue | null>(null);
 
@@ -814,6 +819,13 @@ export function NewTaskFlowProvider(
       updateComposerDraftSettings(selectedProjectDraftKey, { runtimeMode: value });
     }
   };
+  const setRequestTags = (value: ReadonlyArray<string>) => {
+    if (selectedProjectDraftKey) {
+      updateComposerDraftSettings(selectedProjectDraftKey, {
+        requestTags: value.length > 0 ? value : undefined,
+      });
+    }
+  };
 
   const worktreeCreation = (chosen: ReadonlyArray<string> | undefined) => {
     const repositories = resolveWorktreeRepositorySelection({
@@ -888,6 +900,14 @@ export function NewTaskFlowProvider(
           currentCheckoutBranch: options?.currentCheckoutBranch ?? null,
         }),
         worktreePath: mode === "worktree" ? null : (workspaceSelection?.worktreePath ?? null),
+        ...(draft.requestTags?.length &&
+        supportsLiteLLMRequestTags(
+          selectedEnvironmentServerConfig?.settings.providerInstances[
+            draftModelSelection.instanceId
+          ],
+        )
+          ? { requestTags: draft.requestTags }
+          : {}),
         ...((workspaceSelection?.startFromOrigin ?? startFromOrigin)
           ? { startFromOrigin: true }
           : {}),
@@ -1013,6 +1033,7 @@ export function NewTaskFlowProvider(
     availableBranches,
     currentCheckoutBranchName,
     runtimeMode,
+    requestTags: selectedProjectDraft.requestTags ?? NO_REQUEST_TAGS,
     expandedProvider,
     environments,
     selectedProject,
@@ -1053,6 +1074,7 @@ export function NewTaskFlowProvider(
     },
     loadBranches,
     setRuntimeMode,
+    setRequestTags,
     setSelectedModelOptions,
     setExpandedProvider: (value: string | null) => updateFlow({ expandedProvider: value }),
   } satisfies NewTaskFlowContextValue;

@@ -1289,6 +1289,13 @@ const SETTINGS_SEARCH_ITEMS = [
     providerSettingsOnly: true,
   },
   {
+    id: "litellm-default-request-tag",
+    title: msg("LiteLLM default request tag"),
+    to: "/settings/providers",
+    searchTerms: [msg("litellm gateway request tags spend tracking repository custom off")],
+    providerSettingsOnly: true,
+  },
+  {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",

@@ -1,4 +1,5 @@
 import {
+  LiteLLMRequestTags,
   CommandId,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
@@ -224,6 +225,7 @@ const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.modelSelection),
 );
+const decodeRequestTagsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(LiteLLMRequestTags));
 const HeadersJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const MissingFieldsJson = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeHeadersJson = Schema.decodeUnknownOption(HeadersJson);
@@ -258,6 +260,7 @@ interface ScheduledTaskRow {
   readonly model_selection_json: string;
   readonly runtime_mode: string;
   readonly interaction_mode: string;
+  readonly request_tags_json: string;
   readonly created_by: string;
   readonly creation_source: string;
   readonly created_at: string;
@@ -471,6 +474,7 @@ const decodeRow = Effect.fnUntraced(
       modelSelection,
       runtimeMode: row.runtime_mode,
       interactionMode: row.interaction_mode,
+      requestTags: yield* decodeRequestTagsJson(row.request_tags_json),
       createdBy: row.created_by,
       creationSource: row.creation_source,
       createdAt: row.created_at,
@@ -620,6 +624,7 @@ export const layer = Layer.effect(
         model_selection_json,
         runtime_mode,
         interaction_mode,
+        request_tags_json,
         created_by,
         creation_source,
         created_at,
@@ -665,6 +670,7 @@ export const layer = Layer.effect(
         model_selection_json,
         runtime_mode,
         interaction_mode,
+        request_tags_json,
         created_by,
         creation_source,
         created_at,
@@ -771,6 +777,7 @@ export const layer = Layer.effect(
           model_selection_json,
           runtime_mode,
           interaction_mode,
+          request_tags_json,
           created_by,
           creation_source,
           created_at,
@@ -798,6 +805,7 @@ export const layer = Layer.effect(
           ${JSON.stringify(task.modelSelection)},
           ${task.runtimeMode},
           ${task.interactionMode},
+          ${JSON.stringify(task.requestTags ?? [])},
           ${task.createdBy},
           ${task.creationSource},
           ${task.createdAt},
@@ -832,6 +840,7 @@ export const layer = Layer.effect(
           model_selection_json = excluded.model_selection_json,
           runtime_mode = excluded.runtime_mode,
           interaction_mode = excluded.interaction_mode,
+          request_tags_json = excluded.request_tags_json,
           gate_script = excluded.gate_script,
           updated_at = excluded.updated_at,
           -- Keep a next_run_at that a finishing run moved during this save, unless
@@ -1569,6 +1578,7 @@ export const layer = Layer.effect(
                       modelSelection: active.modelSelection,
                       runtimeMode: active.runtimeMode,
                       interactionMode: active.interactionMode,
+                      requestTags: active.requestTags ?? [],
                       workspaceStrategy,
                       initialMessage: {
                         messageId,
@@ -2150,6 +2160,7 @@ export const layer = Layer.effect(
         modelSelection: input.modelSelection,
         runtimeMode: input.runtimeMode,
         interactionMode: input.interactionMode,
+        requestTags: input.requestTags ?? existingTask?.requestTags ?? [],
         createdBy: existingTask?.createdBy ?? input.createdBy ?? "user",
         creationSource: input.creationSource ?? "web",
         createdAt: existingTask?.createdAt ?? iso(now),

@@ -183,6 +183,16 @@ describe("ClientSettings quit confirmation", () => {
   });
 });
 
+it("restores omitted LiteLLM tag defaults from a sparse settings file", () => {
+  expect(
+    decodeServerSettings({ liteLLMDefaultRequestTag: { mode: "off" } }).liteLLMDefaultRequestTag,
+  ).toEqual({ mode: "off", custom: "" });
+  expect(
+    decodeServerSettings({ liteLLMDefaultRequestTag: { custom: "team:billing" } })
+      .liteLLMDefaultRequestTag,
+  ).toEqual({ mode: "repo", custom: "team:billing" });
+});
+
 describe("provider enabled defaults", () => {
   it("resolves instance enabled state with explicit false winning", () => {
     const cursor = ProviderDriverKind.make("cursor");

@@ -58,6 +58,7 @@ import {
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   ProviderInstanceId,
   reportedScheduledRunStatus,
+  supportsLiteLLMRequestTags,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
@@ -122,6 +123,7 @@ import {
   type DraftState,
   type ScheduleMode,
   type WorkspaceMode,
+  draftRequestTags,
 } from "./scheduledTasksSettings.logic";
 import { Label } from "../ui/label";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
@@ -129,6 +131,7 @@ import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { RequestTagFields } from "../chat/RequestTagFields";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { createModelSelection } from "@t3tools/shared/model";
 import { Badge } from "../ui/badge";
@@ -218,6 +221,7 @@ const EMPTY_DRAFT: DraftState = {
   modelSelection: null,
   runtimeMode: "full-access",
   interactionMode: "default",
+  requestTags: "",
   gateScript: "",
   signatureEnabled: false,
   ...WEBHOOK_SIGNATURE_DEFAULTS,
@@ -1720,6 +1724,9 @@ function ScheduledTaskEditorForm({
   const shownInstanceId = shownSelection?.instanceId ?? activeInstanceId;
   const shownModel = shownSelection?.model ?? "";
   const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
+  const [requestTagsError, setRequestTagsError] = useState<string | null>(null);
+  const requestTagsSupported =
+    !draft.threadId && supportsLiteLLMRequestTags(settings.providerInstances?.[activeInstanceId]);
   const modelOptionsByInstance = getCustomModelOptionsByInstance(
     settings,
     providers,
@@ -1829,6 +1836,7 @@ function ScheduledTaskEditorForm({
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
+      ...(!draft.threadId ? { requestTags: draftRequestTags(draft, requestTagsSupported) } : {}),
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
       creationSource: "web",
     };
@@ -2162,6 +2170,18 @@ function ScheduledTaskEditorForm({
               ) : null}
             </div>
           </Field>
+
+          {requestTagsSupported ? (
+            <Field label={gt`Tags`} hint={gt`LiteLLM, optional`}>
+              <RequestTagFields
+                value={draft.requestTags}
+                onChange={({ tags, error }) => {
+                  setRequestTagsError(error);
+                  setDraft((current) => ({ ...current, requestTags: tags.join(", ") }));
+                }}
+              />
+            </Field>
+          ) : null}
 
           <div className="space-y-3">
             {task?.schedule.type === "interval" &&
@@ -2566,7 +2586,8 @@ function ScheduledTaskEditorForm({
             !connected ||
             !tasksQuery.data ||
             automaticBaseRefLoading ||
-            (draft.enabled && draft.scheduleMode === "webhook" && webhookDenial !== undefined)
+            (draft.enabled && draft.scheduleMode === "webhook" && webhookDenial !== undefined) ||
+            (requestTagsSupported && requestTagsError !== null)
           }
           onClick={() => void submit()}
         >

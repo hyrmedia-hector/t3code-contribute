@@ -146,6 +146,18 @@ describe("OpenCode2Server spawned server", () => {
       assert.strictEqual(first.version, "2.0.18");
       assert.strictEqual(first.external, false);
       assert.strictEqual(second.client, first.client);
+
+      const tags = { LITELLM_REQUEST_TAGS: "project:billing" };
+      const tagged = yield* server.withConnection((connection) => Effect.succeed(connection), tags);
+      const taggedAgain = yield* server.withConnection((connection) => Effect.succeed(connection), {
+        ...tags,
+      });
+      const other = yield* server.withConnection(Effect.succeed, {
+        LITELLM_REQUEST_TAGS: "project:store",
+      });
+      assert.notStrictEqual(other.url, tagged.url);
+      assert.notStrictEqual(tagged.url, first.url);
+      assert.strictEqual(taggedAgain.url, tagged.url);
       if (first.processExit === undefined)
         return yield* Effect.die("Missing owned process lifetime");
       return first.processExit;

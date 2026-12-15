@@ -73,6 +73,7 @@ import {
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
+import { supportsLiteLLMRequestTags } from "@t3tools/contracts";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -901,6 +902,15 @@ function TaskForm({
       // Tasks have no mode picker; a mode above the administrator's ceiling is refused.
       runtimeMode:
         clampManagedRuntimeMode(config?.managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
+      ...(draft.threadId === null
+        ? {
+            requestTags: supportsLiteLLMRequestTags(
+              config?.settings.providerInstances[draft.modelSelection.instanceId],
+            )
+              ? draft.requestTags
+              : [],
+          }
+        : {}),
       interactionMode: draft.task?.interactionMode ?? "default",
       ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
       creationSource: draft.task?.creationSource ?? "mobile",

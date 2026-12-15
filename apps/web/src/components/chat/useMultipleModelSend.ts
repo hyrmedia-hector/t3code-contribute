@@ -2,10 +2,13 @@ import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
+  parseLiteLLMRequestTags,
+  supportsLiteLLMRequestTags,
   type EnvironmentId,
   type ModelSelection,
   type RuntimeMode,
   type ThreadId,
+  type UnifiedSettings,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -55,6 +58,7 @@ interface MultipleModelSendInput {
   readonly composerRef: ComposerHandleRef;
   readonly promptRef: { current: string };
   readonly runtimeMode: RuntimeMode;
+  readonly providerInstances: UnifiedSettings["providerInstances"];
   readonly startFromOrigin: boolean;
   readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
   readonly resetLocalDispatch: ReturnType<typeof useLocalDispatchState>["resetLocalDispatch"];
@@ -77,6 +81,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     composerRef,
     promptRef,
     runtimeMode,
+    providerInstances,
     startFromOrigin,
     worktreeRepositories,
     resetLocalDispatch,
@@ -160,6 +165,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
           clearedDraftSnapshot &&
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
+      const draftRequestTags = parseLiteLLMRequestTags(clearedDraftSnapshot?.requestTags ?? "");
       // Every thread a group draft starts joins the draft's group.
       const group = draftSendGroup(
         draftId ? useComposerDraftStore.getState().getDraftSession(draftId)?.group : undefined,
@@ -196,6 +202,10 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                   titleSeed: title,
                   runtimeMode,
                   interactionMode: DEFAULT_INTERACTION_MODE,
+                  ...(draftRequestTags.length > 0 &&
+                  supportsLiteLLMRequestTags(providerInstances?.[target.selection.instanceId])
+                    ? { requestTags: draftRequestTags }
+                    : {}),
                   bootstrap: {
                     createThread: {
                       projectId: project.id,

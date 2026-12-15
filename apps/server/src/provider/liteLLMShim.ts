@@ -33,6 +33,26 @@ const openCodeConfig = `
     unset T3_LITE_NO_COMPACTION
   fi`;
 
+// Set headers on the final harness. The gateway CLI uses stdout and may change the environment.
+const tagHeaders = {
+  claude: `if [ -n "\${LITELLM_REQUEST_TAGS-}" ]; then
+    export ANTHROPIC_CUSTOM_HEADERS="x-litellm-tags: $LITELLM_REQUEST_TAGS\${ANTHROPIC_CUSTOM_HEADERS:+
+$ANTHROPIC_CUSTOM_HEADERS}"
+  fi`,
+  codex: `if [ -n "\${LITELLM_REQUEST_TAGS-}" ]; then
+    set -- -c 'model_providers.litellm.env_http_headers={"x-litellm-tags"="LITELLM_REQUEST_TAGS"}' "$@"
+  fi`,
+  // lite emits the provider's options before its model map. Insert a static env reference
+  // there so the user's OPENCODE_CONFIG stays in effect and no tag becomes JSON syntax.
+  opencode: `if [ -n "\${LITELLM_REQUEST_TAGS-}" ]; then
+    options='"options":{'
+    prefix=\${OPENCODE_CONFIG_CONTENT%%"$options"*}
+    [ "$prefix" != "$OPENCODE_CONFIG_CONTENT" ] || exit 1
+    export OPENCODE_CONFIG_CONTENT="$prefix$options"'"headers":{"x-litellm-tags":"{env:LITELLM_REQUEST_TAGS}"},'"\${OPENCODE_CONFIG_CONTENT#*"$options"}"
+  fi`,
+  pi: "",
+};
+
 // lite prints a banner to stdout before it execs the harness. Save the protocol
 // pipe on fd 3 and restore it when lite finds this script on its temporary PATH.
 export function liteLLMShimScript(harness: LiteLLMHarness, binary: string, lite: string) {
@@ -44,6 +64,7 @@ if [ -n "\${T3_LITE_PATH-}" ] && [ "$PATH" = "\${0%/*}:$T3_LITE_PATH" ]; then
   unset T3_LITE_PATH
   ${harness === "codex" ? "if ! ( : >&3 ) 2>/dev/null; then exec " + target + ' "$@"; fi' : ""}
   ${harness === "opencode" ? openCodeConfig : ""}
+  ${tagHeaders[harness]}
   exec ${target} "$@" >&3 3>&-
 fi
 if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then exec ${target} "$@"; fi

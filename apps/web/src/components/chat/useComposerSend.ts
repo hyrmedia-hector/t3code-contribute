@@ -33,6 +33,8 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type ThreadId,
+  parseLiteLLMRequestTags,
+  supportsLiteLLMRequestTags,
   ProviderInteractionMode,
   RuntimeMode,
 } from "@t3tools/contracts";
@@ -111,7 +113,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
-import { useClientSettingsHydrated } from "../../hooks/useSettings";
+import { useClientSettingsHydrated, useEnvironmentSettings } from "../../hooks/useSettings";
+import type { UnifiedSettings } from "@t3tools/contracts";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { environmentPresentations } from "../../state/presentation";
 import {
@@ -179,6 +182,8 @@ import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
 
 const ENVIRONMENT_UNAVAILABLE_SEND_TOAST_TRAIL_SIZE = 3;
+
+const selectProviderInstances = (settings: UnifiedSettings) => settings.providerInstances;
 
 function readEnvironmentPresentation(environmentId: EnvironmentId) {
   return appAtomRegistry.get(environmentPresentations.presentationsAtom).get(environmentId);
@@ -415,6 +420,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
+  const providerInstances = useEnvironmentSettings(environmentId, selectProviderInstances);
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -438,6 +444,7 @@ export function useComposerSend(input: ComposerSendInput) {
     composerRef,
     promptRef,
     runtimeMode,
+    providerInstances,
     startFromOrigin,
     worktreeRepositories,
     resetLocalDispatch,
@@ -1569,6 +1576,15 @@ export function useComposerSend(input: ComposerSendInput) {
       ctxSelectedModelSelection.options,
     );
 
+    const newThreadRequestTags =
+      isLocalDraftThread &&
+      supportsLiteLLMRequestTags(providerInstances?.[ctxSelectedModelSelection.instanceId])
+        ? parseLiteLLMRequestTags(
+            useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.requestTags ??
+              "",
+          )
+        : [];
+
     let failure: AtomCommandResult<unknown, unknown> | null = null;
 
     if (failure === null && isServerThread) {
@@ -1703,6 +1719,7 @@ export function useComposerSend(input: ComposerSendInput) {
           titleSeed: title,
           runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
+          ...(newThreadRequestTags.length > 0 ? { requestTags: newThreadRequestTags } : {}),
           dispatchMode: turnDispatchMode,
           ...(freshArm === undefined ? {} : { freshContext: true }),
           ...(bootstrap ? { bootstrap } : {}),

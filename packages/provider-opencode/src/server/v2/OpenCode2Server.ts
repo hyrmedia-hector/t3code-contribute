@@ -1,5 +1,4 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-// One OpenCode 2 process serves all directories; share it across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Context from "effect/Context";
@@ -10,6 +9,7 @@ import * as Option from "effect/Option";
 import * as P from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -33,6 +33,7 @@ export class OpenCode2Server extends Context.Service<
   {
     readonly withConnection: <A, E, R>(
       use: (connection: OpenCode2Connection) => Effect.Effect<A, E, R>,
+      launchEnvironment?: Readonly<Record<string, string>>,
     ) => Effect.Effect<A, E | OpenCodeRuntime.OpenCodeRuntimeError, R>;
     /** Drops a configured server's verified connection, so the next use reads its version again. */
     readonly forget: Effect.Effect<void>;
@@ -192,25 +193,58 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   }
 
   const password = yield* generatePassword;
-  const owner = yield* OpenCodeServerOwner.make({
-    binaryPath: input.binaryPath,
-    ...(input.launchGeneration ? { launchGeneration: input.launchGeneration } : {}),
-    directory: input.directory,
-    environment: Effect.map(input.disableBackgroundCompaction ?? Effect.succeed(false), (disable) =>
-      serverEnvironment(input.environment, password, disable),
-    ),
-    verify: (url) => connectTo(url, password, false).pipe(Effect.flatMap(remember)),
+  // A spawned server keeps its headers for life. Release each tagged owner after its last borrower.
+  const makeOwner = Effect.fnUntraced(function* (
+    launchEnvironment: Readonly<Record<string, string>>,
+  ) {
+    let connection: OpenCode2Connection | undefined;
+    const environment = { ...input.environment, ...launchEnvironment };
+    const owner = yield* OpenCodeServerOwner.make({
+      binaryPath: input.binaryPath,
+      ...(input.launchGeneration ? { launchGeneration: input.launchGeneration } : {}),
+      directory: input.directory,
+      environment: Effect.map(
+        input.disableBackgroundCompaction ?? Effect.succeed(false),
+        (disable) => serverEnvironment(environment, password, disable),
+      ),
+      verify: (url) =>
+        connectTo(url, password, false).pipe(
+          Effect.tap((verified) =>
+            Effect.sync(() => {
+              connection = verified;
+            }),
+          ),
+          Effect.flatMap(remember),
+        ),
+    });
+    return {
+      closeIdle: owner.closeIdle,
+      withConnection: <A, E, R>(use: (connection: OpenCode2Connection) => Effect.Effect<A, E, R>) =>
+        owner.withServer((server) =>
+          connection?.url === server.url
+            ? use({ ...connection, processExit: server.exitCode.pipe(Effect.asVoid) })
+            : Effect.die(new Error("OpenCode 2 server was lent before verification.")),
+        ),
+    };
   });
+  const owner = yield* makeOwner({});
+  const tagged = yield* RcMap.make({ lookup: makeOwner, idleTimeToLive: "30 seconds" });
   return OpenCode2Server.of({
-    withConnection: Effect.fn("OpenCode2Server.withConnection")(function (use) {
-      return owner.withServer((server) =>
-        latest?.url === server.url
-          ? use({ ...latest, processExit: server.exitCode.pipe(Effect.asVoid) })
-          : Effect.die(new Error("OpenCode 2 server was lent before verification.")),
+    withConnection: Effect.fn("OpenCode2Server.withConnection")(function (use, launchEnvironment) {
+      if (launchEnvironment === undefined) return owner.withConnection(use);
+      return RcMap.get(tagged, launchEnvironment).pipe(
+        Effect.flatMap((entry) => entry.withConnection(use)),
+        Effect.scoped,
       );
     }),
     forget: Effect.void,
-    closeIdle: owner.closeIdle,
+    closeIdle: Effect.gen(function* () {
+      yield* owner.closeIdle;
+      for (const key of yield* RcMap.keys(tagged)) {
+        const entry = yield* RcMap.getOption(tagged, key);
+        if (Option.isSome(entry)) yield* entry.value.closeIdle;
+      }
+    }).pipe(Effect.scoped),
     connections,
   });
 });

@@ -6,6 +6,7 @@ import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
+import { ComposerRequestTags } from "./ComposerRequestTags";
 import {
   ComposerFooterModeControls,
   ComposerModelPicker,
@@ -88,6 +89,11 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  /** Present only for LiteLLM instances that carry request tags. */
+  requestTags: {
+    value: string;
+    onCommit: (text: string) => void;
+  } | null;
 }) {
   const {
     environmentId,
@@ -133,6 +139,7 @@ export function ComposerControlsBar(props: {
     onModelPickerOpenChange,
     modelPickerIconClassName,
     getModelDisabledReason,
+    requestTags,
   } = props;
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
@@ -312,6 +319,13 @@ export function ComposerControlsBar(props: {
             onRuntimeModeChange={handleRuntimeModeChange}
           />
         </div>
+        {requestTags ? (
+          <ComposerRequestTags
+            value={requestTags.value}
+            size={composerControlsCollapsed ? "xs" : "sm"}
+            onCommit={requestTags.onCommit}
+          />
+        ) : null}
       </>
     </>
   );

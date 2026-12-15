@@ -496,6 +496,8 @@ export interface ComposerDraft {
   /** `/clear` armed this draft: its next message starts a fresh provider session. */
   readonly freshContext?: boolean;
   readonly workspaceSelection?: ComposerDraftWorkspaceSelection;
+  /** LiteLLM request tags for a new task; absent when none are set. */
+  readonly requestTags?: ReadonlyArray<string>;
   readonly project?: ComposerDraftProject;
 }
 
@@ -538,6 +540,7 @@ export type ComposerDraftSettingsUpdate = Pick<
   | "interactionMode"
   | "freshContext"
   | "workspaceSelection"
+  | "requestTags"
   | "project"
 >;
 
@@ -573,6 +576,7 @@ const ComposerDraftSchema = Schema.Struct({
   interactionMode: Schema.optional(ProviderInteractionModeSchema),
   freshContext: Schema.optional(Schema.Boolean),
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
+  requestTags: Schema.optional(Schema.Array(Schema.String)),
   project: Schema.optional(ComposerDraftProjectSchema),
 });
 
@@ -760,7 +764,8 @@ function isEmptyDraft(draft: ComposerDraft): boolean {
     draft.runtimeMode === undefined &&
     draft.interactionMode === undefined &&
     draft.freshContext !== true &&
-    draft.workspaceSelection === undefined
+    draft.workspaceSelection === undefined &&
+    draft.requestTags === undefined
   );
 }
 

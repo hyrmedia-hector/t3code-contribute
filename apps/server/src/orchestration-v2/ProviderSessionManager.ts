@@ -3666,7 +3666,10 @@ export const layerWithOptions = (
               if (existing !== undefined) {
                 yield* checkDriver(target, existing.runtime.driver);
                 if (existing.runtime.isLaunchStale) {
-                  yield* releaseStaleSession(existing, existing.runtime.isLaunchStale);
+                  yield* releaseStaleSession(
+                    existing,
+                    existing.runtime.isLaunchStale(input.runtimePolicy),
+                  );
                   existing = (yield* Ref.get(sessions)).get(key);
                 }
               }

@@ -70,6 +70,33 @@ export type ProviderInstanceEnvironment = typeof ProviderInstanceEnvironment.Typ
 export const ProviderInstanceLauncher = Schema.Literal("litellm");
 export type ProviderInstanceLauncher = typeof ProviderInstanceLauncher.Type;
 
+export const REQUEST_TAG_MAX_CHARS = 64;
+export const REQUEST_TAGS_MAX = 16;
+
+/** One LiteLLM request tag. Tags travel comma-separated, so a tag holds no comma. */
+export const LiteLLMRequestTag = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(REQUEST_TAG_MAX_CHARS),
+  Schema.isPattern(/^[^,\p{Cc}]+$/u),
+);
+export const LiteLLMRequestTags = Schema.Array(LiteLLMRequestTag).check(
+  Schema.isMaxLength(REQUEST_TAGS_MAX),
+);
+export type LiteLLMRequestTags = typeof LiteLLMRequestTags.Type;
+
+/** Splits free text on commas, trims, and drops empty and repeated tags. */
+export const parseLiteLLMRequestTags = (text: string): Array<string> =>
+  [
+    ...new Set(
+      text
+        .split(",")
+        .map((tag) => tag.trim().slice(0, REQUEST_TAG_MAX_CHARS))
+        .filter((tag) => tag.length > 0),
+    ),
+  ].slice(0, REQUEST_TAGS_MAX);
+
+/** A `category:value` tag, such as `jira:PROJ-1234`, goes to the gateway unchanged. */
+export const isCategorizedLiteLLMRequestTag = (tag: string): boolean => /^[\w-]+:./.test(tag);
+
 /** What drivers receive: every secret reference has been read into a plain value. */
 export type ResolvedProviderInstanceEnvironment = ReadonlyArray<
   Omit<ProviderInstanceEnvironmentVariable, "value"> & { readonly value: string }
@@ -91,6 +118,15 @@ export const ProviderInstanceConfig = Schema.Struct({
   config: Schema.optionalKey(Schema.Unknown),
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
+
+export function supportsLiteLLMRequestTags(instance: ProviderInstanceConfig | undefined): boolean {
+  return (
+    instance?.launcher === "litellm" &&
+    (instance.driver === "claudeAgent" ||
+      instance.driver === "codex" ||
+      instance.driver === "opencode")
+  );
+}
 
 /** The user's answer recorded on an instance; a default instance with no entry gets one. */
 export const withProviderUsageAccess = (

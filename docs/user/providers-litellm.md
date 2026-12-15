@@ -30,3 +30,13 @@ T3 Code replaces an idle provider process when its key or model list changes. If
 - **Codex** requires your own installation. Remove `-c` and `--config` from launch arguments and `T3CODE_CODEX_LAUNCH_ARGS`. T3 Code uses a separate Codex home unless you specify one.
 - **OpenCode** must start on the T3 Code host. Clear **Server URL** and remove `OPENCODE_CONFIG_CONTENT` so the CLI can set the gateway configuration.
 - **Pi** uses a separate agent directory for gateway models.
+
+## Track gateway spend with request tags
+
+When you use LiteLLM with Claude Code, Codex, or OpenCode, T3 Code sends the repository name, project name, and linked Jira issue keys to the gateway. The gateway receives these values in the `x-litellm-tags` header on agent requests. Pi, direct launches, and text generation for titles or commit messages do not use these tags.
+
+On the web or desktop, open **Settings → Providers → Advanced**. Under **LiteLLM default request tag**, select **Custom** to replace the repository tag. Select **Off** to send only the tags you set on a thread. To stop sending all tags, also clear the thread fields.
+
+Use **LiteLLM tags** in the composer or open the model settings on mobile. **Project** replaces the automatic project name. Enter issue keys in **Jira ticket** and a value such as `dev` in **Environment**. Use **Other tags** for values such as `team:platform`. Separate values with commas. You can set up to 16 tags on a thread. Each tag can have up to 64 characters, including its category.
+
+Changes apply to the next message after background work ends. Forks, delegated tasks, and threads that an agent starts inherit the thread tags. A scheduled task uses its saved tags when it starts a thread. If the task uses an existing thread, edit the tags on that thread.

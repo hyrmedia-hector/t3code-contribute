@@ -1447,6 +1447,15 @@ const WorkflowSkippedRunsKept = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_WORKFLOW_SKIPPED_RUNS_KEPT }),
 );
 
+/** Automatic tags for agent turns through LiteLLM. */
+export const LiteLLMDefaultRequestTag = Schema.Struct({
+  mode: Schema.Literals(["repo", "custom", "off"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("repo" as const)),
+  ),
+  custom: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+});
+export type LiteLLMDefaultRequestTag = typeof LiteLLMDefaultRequestTag.Type;
+
 const UsageHistoryRetentionDays = Schema.Union([
   Schema.Int.check(Schema.isGreaterThan(0)),
   Schema.Literal("unlimited"),
@@ -1727,6 +1736,9 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   secretProviders: Schema.Record(SecretProviderId, SecretProviderConfig).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  liteLLMDefaultRequestTag: LiteLLMDefaultRequestTag.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
 
@@ -2400,6 +2412,7 @@ export const ServerSettingsPatch = Schema.Struct({
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
   ),
+  liteLLMDefaultRequestTag: Schema.optionalKey(LiteLLMDefaultRequestTag),
 
   usageHistoryRetentionDays: Schema.optionalKey(UsageHistoryRetentionDays),
 

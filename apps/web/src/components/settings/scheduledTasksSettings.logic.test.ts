@@ -15,6 +15,7 @@ import type {
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
   changeDraftProject,
+  draftRequestTags,
   matchesScheduledTaskScope,
   scheduleFromDraft,
   taskToDraft,
@@ -109,6 +110,7 @@ const legacyTask: ScheduledTask = {
   modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
+  requestTags: [],
   createdBy: "user",
   creationSource: "web",
   createdAt: "2026-09-17T00:00:00.000Z",
@@ -119,6 +121,18 @@ const legacyTask: ScheduledTask = {
   lastRunError: null,
   runCount: 0,
 };
+
+describe("editing scheduled task request tags", () => {
+  it("round-trips request tags and drops them for unsupported providers", () => {
+    const draft = taskToDraft({ ...legacyTask, requestTags: ["billing", "nightly"] });
+    expect(draft.requestTags).toBe("billing, nightly");
+    expect(draftRequestTags({ requestTags: " billing,, nightly, billing " }, true)).toEqual([
+      "billing",
+      "nightly",
+    ]);
+    expect(draftRequestTags(draft, false)).toEqual([]);
+  });
+});
 
 describe("fixed-time scheduled tasks", () => {
   it("restores the saved thread and checkout when the project changes back", () => {

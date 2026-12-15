@@ -31,6 +31,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { makeLiteLLMCli, type LiteLLMStatus } from "./liteLLMCli.ts";
+import { makeLiteLLMRequestTags } from "./liteLLMRequestTags.ts";
 import { liteLLMShimScript, quoteShell, type LiteLLMHarness } from "./liteLLMShim.ts";
 
 export interface LiteLLMLauncherSpec<Config> {
@@ -248,7 +249,10 @@ export const withLiteLLMLauncher = <Config extends { readonly binaryPath: string
         );
     }
     const environment = [
-      ...variables.filter(({ name }) => name !== "LITELLM_PROXY_URL"),
+      ...variables.filter(
+        ({ name }) => name !== "LITELLM_PROXY_URL" && name !== "LITELLM_REQUEST_TAGS",
+      ),
+      { name: "LITELLM_REQUEST_TAGS", value: "", sensitive: false },
       { name: "LITELLM_PROXY_URL", value: gateway, sensitive: false },
     ];
     const processEnv = { ...env, LITELLM_PROXY_URL: gateway, LITELLM_PROXY_API_KEY: undefined };
@@ -267,6 +271,10 @@ export const withLiteLLMLauncher = <Config extends { readonly binaryPath: string
       yield* fs.chmod(binaryPath, 0o700);
     }).pipe(Effect.mapError((cause) => fail("Could not write the LiteLLM launcher.", cause)));
 
+    const supportsRequestTags = spec.harness !== "pi";
+    const requestTags = supportsRequestTags
+      ? yield* makeLiteLLMRequestTags()
+      : () => Effect.succeed("");
     const cli = yield* makeLiteLLMCli({
       instanceId: input.instanceId,
       environment: processEnv,
@@ -329,6 +337,7 @@ export const withLiteLLMLauncher = <Config extends { readonly binaryPath: string
       textGeneration: withGatewayModels(instance.textGeneration, fresh, spec),
       orchestrationAdapter: {
         ...adapter,
+        supportsRequestTags,
         getCapabilities: () => adapter.getCapabilities().pipe(Effect.map(perThreadSessions)),
         openSession: Effect.fn("LiteLLM.openSession")(function* (session) {
           yield* cli.status;
@@ -342,17 +351,37 @@ export const withLiteLLMLauncher = <Config extends { readonly binaryPath: string
                 detail: current.message ?? "Sign in to LiteLLM in Settings > Providers.",
               }),
             });
-          const runtime = yield* adapter.openSession(session);
+          const tags = yield* requestTags(session.runtimePolicy);
+          const policyWithTags = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
+            tags
+              ? {
+                  ...policy,
+                  launchEnvironment: { ...policy.launchEnvironment, LITELLM_REQUEST_TAGS: tags },
+                }
+              : policy;
+          const runtime = yield* adapter.openSession({
+            ...session,
+            runtimePolicy: policyWithTags(session.runtimePolicy),
+          });
+          // Claude may spawn at turn start. Keep the original tags until the session can be replaced.
+          const withTags = (turn: ProviderAdapter.ProviderAdapterTurnInput) => ({
+            ...turn,
+            runtimePolicy: policyWithTags(turn.runtimePolicy),
+          });
+          const compact = runtime.compactThread;
           return {
             ...runtime,
             providerSession: {
               ...runtime.providerSession,
               capabilities: perThreadSessions(runtime.providerSession.capabilities),
             },
-            isLaunchStale: cli.status.pipe(
-              Effect.andThen(cli.generation),
-              Effect.map((next) => next !== openedWith),
-            ),
+            isLaunchStale: Effect.fn("LiteLLM.isLaunchStale")(function* (policy) {
+              yield* cli.status;
+              return (
+                (yield* cli.generation) !== openedWith || (yield* requestTags(policy)) !== tags
+              );
+            }),
+            ...(compact ? { compactThread: (turn) => compact(withTags(turn)) } : {}),
             refreshCredentials: cli.refresh.pipe(
               Effect.map((next) => next.status === "authenticated" && !!next.models?.length),
             ),
@@ -360,7 +389,7 @@ export const withLiteLLMLauncher = <Config extends { readonly binaryPath: string
               fresh.pipe(
                 Effect.flatMap(({ models, message }) =>
                   servesRequestedModel(models, turn.modelSelection.model, spec)
-                    ? runtime.startTurn(turn)
+                    ? runtime.startTurn(withTags(turn))
                     : new ProviderAdapter.ProviderAdapterTurnStartError({
                         driver: adapter.driver,
                         threadId: turn.threadId,

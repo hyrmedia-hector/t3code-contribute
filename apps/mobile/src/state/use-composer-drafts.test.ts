@@ -1345,6 +1345,59 @@ describe("mobile composer drafts", () => {
     },
   );
 
+  it("hydrates selector state even when the message content is empty", () => {
+    const hydrated = Object.entries(
+      decodePersistedComposerState({
+        schemaVersion: 1,
+        drafts: {
+          "new-task:environment-1:project-1": {
+            text: "",
+            attachments: [],
+            modelSelection: {
+              instanceId: "codex",
+              model: "gpt-5.4",
+              options: [{ id: "reasoningEffort", value: "xhigh" }],
+            },
+            runtimeMode: "approval-required",
+            interactionMode: "plan",
+            workspaceSelection: {
+              mode: "worktree",
+              branch: "main",
+              worktreePath: null,
+            },
+            requestTags: ["team-a"],
+          },
+        },
+      }).drafts,
+    );
+    expect(hydrated).toHaveLength(1);
+    const [key, draft] = hydrated[0]!;
+
+    expect(key).toMatch(/^new-task:[0-9a-z-]+$/);
+    expect(draft).toEqual({
+      text: "",
+      attachments: [],
+      modelSelection: {
+        instanceId: "codex",
+        model: "gpt-5.4",
+        options: [{ id: "reasoningEffort", value: "xhigh" }],
+      },
+      runtimeMode: "approval-required",
+      interactionMode: "plan",
+      workspaceSelection: {
+        mode: "worktree",
+        branch: "main",
+        worktreePath: null,
+      },
+      requestTags: ["team-a"],
+      project: {
+        environmentId: "environment-1",
+        projectId: "project-1",
+        createdAt: expect.any(String),
+      },
+    });
+  });
+
   it("migrates project-keyed new-task drafts to id keys with the project stamped in", () => {
     const now = "2026-09-05T12:00:00.000Z";
     const [key, draft] = migrateLegacyNewTaskDraft(

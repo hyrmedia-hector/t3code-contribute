@@ -1,6 +1,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { isWebhookDedupeTemplate } from "@t3tools/contracts";
+import { isWebhookDedupeTemplate, parseLiteLLMRequestTags } from "@t3tools/contracts";
 import {
   EnvironmentId,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
@@ -151,6 +151,8 @@ export interface DraftState {
   readonly modelSelection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
+  /** Raw comma-separated LiteLLM request tags. */
+  readonly requestTags: string;
   readonly gateScript: string;
   readonly signatureEnabled: boolean;
   readonly signatureHeader: string;
@@ -360,6 +362,7 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     modelSelection: task.modelSelection,
     runtimeMode: task.runtimeMode,
     interactionMode: task.interactionMode,
+    requestTags: (task.requestTags ?? []).join(", "),
     gateScript: task.gateScript ?? "",
     ...(schedule.type === "webhook" && schedule.signature !== null
       ? {
@@ -383,6 +386,11 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     filters,
     savedFilters: filters,
   };
+}
+
+/** Tags only apply to supported LiteLLM instances; any other provider saves none. */
+export function draftRequestTags(draft: Pick<DraftState, "requestTags">, supported: boolean) {
+  return supported ? parseLiteLLMRequestTags(draft.requestTags) : [];
 }
 
 /** Leaves the thread but keeps the mode. Matches MCP: new threads stay out of the shared checkout. */

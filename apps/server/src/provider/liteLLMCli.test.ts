@@ -132,4 +132,43 @@ printf '%s\\n' "$@"`,
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
+
+  it.live("keeps OpenCode config and compaction separate from the thread's header value", () =>
+    Effect.gen(function* () {
+      const home = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const lite = yield* script(
+        home + "/lite",
+        `#!/bin/sh
+export OPENCODE_CONFIG_CONTENT='{"provider":{"litellm":{"options":{"baseURL":"https://gateway.example/v1"},"models":{"m":{"options":{}}}}}}'
+exec opencode`,
+      );
+      const target = yield* script(
+        home + "/target",
+        `#!/bin/sh
+printf '%s\\n' "$OPENCODE_CONFIG" "$OPENCODE_CONFIG_CONTENT"`,
+      );
+      const shim = yield* script(home + "/opencode", liteLLMShimScript("opencode", target, lite));
+      const run = (tags: string) =>
+        spawnAndCollect(
+          shim,
+          ChildProcess.make(shim, ["serve"], {
+            env: {
+              PATH: "/bin:/usr/bin",
+              LITELLM_PROXY_URL: gateway,
+              LITELLM_REQUEST_TAGS: tags,
+              OPENCODE_CONFIG: "/custom.json",
+              OPENCODE_CONFIG_CONTENT: '{"compaction":{"background":false}}',
+            },
+          }),
+        );
+      const tagged = yield* run('team:"example",env:dev');
+      assert.equal(
+        tagged.stdout.trim(),
+        '/custom.json\n{"compaction":{"background":false},"provider":{"litellm":{"options":{"headers":{"x-litellm-tags":"{env:LITELLM_REQUEST_TAGS}"},"baseURL":"https://gateway.example/v1"},"models":{"m":{"options":{}}}}}}',
+      );
+      const untagged = yield* run("");
+      assert.equal(untagged.code, 0);
+      assert.notInclude(untagged.stdout, "x-litellm-tags");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });

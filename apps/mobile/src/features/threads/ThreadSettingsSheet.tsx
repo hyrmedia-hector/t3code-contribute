@@ -6,6 +6,12 @@ import { Menu } from "../../components/ui/Menu";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
+import {
+  requestTagFieldRows,
+  requestTagFieldValues,
+  requestTagsFromFields,
+  sameRequestTags,
+} from "@t3tools/client-runtime/request-tag-fields";
 import { useSheetStackOptions } from "../layout/nested-stacks";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import {
@@ -44,7 +50,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { READABLE_WIDTH_STYLE, ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, {
@@ -74,6 +80,7 @@ import {
 } from "../../lib/modelOptions";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { applyProviderOptionSelection } from "../../lib/providerOptions";
+import { supportsLiteLLMRequestTags } from "@t3tools/contracts";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import {
   rememberModelOptions,
@@ -100,6 +107,7 @@ import { threadAllowsProviderSwitch } from "../../state/thread-provider-switchin
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { threadEnvironment } from "../../state/threads";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import {
@@ -291,6 +299,57 @@ function SwitchRow(props: {
   );
 }
 
+function TagsRows(props: {
+  readonly tags: ReadonlyArray<string>;
+  readonly rows: ReturnType<typeof requestTagFieldRows>;
+  readonly onChange: (tags: ReadonlyArray<string>) => void;
+}) {
+  const [fields, setFields] = useState(() => requestTagFieldValues(props.tags));
+  const m = useMessages();
+  const { error } = requestTagsFromFields(props.tags, fields, m);
+  const commit = () => {
+    const next = requestTagsFromFields(props.tags, fields);
+    if (next.error) return;
+    setFields(requestTagFieldValues(next.tags));
+    if (!sameRequestTags(next.tags, props.tags)) props.onChange(next.tags);
+  };
+  return (
+    <>
+      {props.rows.map(({ key, label, placeholder }) => (
+        <View
+          key={key}
+          className="min-h-11 flex-row items-center gap-3 border-b border-border-subtle bg-grouped-card px-4 android:min-h-14"
+        >
+          <Text className="text-sm font-t3-medium text-foreground">{label}</Text>
+          <TextInput
+            accessibilityLabel={label}
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="min-h-[50px] min-w-0 flex-1 py-2 text-right text-sm text-foreground"
+            onChangeText={(text) => setFields((current) => ({ ...current, [key]: text }))}
+            onEndEditing={commit}
+            placeholder={placeholder}
+            placeholderTextColorClassName="accent-placeholder"
+            returnKeyType="done"
+            selectionColorClassName="accent-focus/32"
+            cursorColorClassName="accent-focus"
+            selectionHandleColorClassName="accent-focus"
+            value={fields[key]}
+          />
+        </View>
+      ))}
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          className="border-b border-border-subtle bg-grouped-card px-4 py-2 text-sm text-destructive"
+        >
+          {error}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
@@ -307,6 +366,11 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** Shown only while the displayed model's provider instance forwards LiteLLM request tags. */
+  readonly requestTags?: {
+    readonly value: ReadonlyArray<string>;
+    readonly onChange: (tags: ReadonlyArray<string>) => void;
+  };
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -326,6 +390,8 @@ type ThreadSettingsSessionValue = {
   readonly runtimeMode: RuntimeMode;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  readonly requestTags: ThreadSettingsSessionProps["requestTags"];
+  readonly requestTagRows: ReturnType<typeof requestTagFieldRows>;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
@@ -589,6 +655,12 @@ function ThreadSettingsSessionProvider(
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
+    requestTags:
+      providerInstanceId &&
+      supportsLiteLLMRequestTags(config?.settings.providerInstances[providerInstanceId])
+        ? props.requestTags
+        : undefined,
+    requestTagRows: requestTagFieldRows(messages),
     displayedDescriptors,
     promptTraits,
     displayedModelSelection: props.selectedModel,
@@ -914,6 +986,15 @@ function ThreadSettingsOptionsItem(props: {
             </Animated.View>
           );
         })}
+        {session.requestTags ? (
+          <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+            <TagsRows
+              tags={session.requestTags.value}
+              rows={session.requestTagRows}
+              onChange={session.requestTags.onChange}
+            />
+          </Animated.View>
+        ) : null}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
           <OptionMenu
             isLast
@@ -1292,6 +1373,7 @@ export function ExistingThreadSettingsRouteScreen({
   // Streamed text would otherwise re-render the whole model picker on every delta.
   const structure = useQuietThreadStructure(selectedThreadDetailRef);
   const reportedModelSelection = useThreadReportedModelSelection(selectedThreadDetailRef);
+  const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata);
   const threadKey = scopedThreadKey(route.params.environmentId, route.params.threadId);
   const queuedRunEdit = useQueuedRunEdit(threadKey);
   // A queued edit can end while the sheet is open; the prompt then belongs to the thread's draft.
@@ -1348,6 +1430,14 @@ export function ExistingThreadSettingsRouteScreen({
       }}
       runtimeMode={threadDraftSettings.runtimeMode ?? selectedThread.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) => updateComposerDraftSettings(threadKey, { runtimeMode })}
+      requestTags={{
+        value: selectedThread.requestTags,
+        onChange: (requestTags) =>
+          void updateThreadMetadata({
+            environmentId: selectedThread.environmentId,
+            input: { threadId: selectedThread.id, requestTags },
+          }),
+      }}
       onClose={() => navigation.goBack()}
     />
   );
@@ -1371,6 +1461,7 @@ export function NewTaskThreadSettingsRouteScreen() {
       onUpdateOptionSelections={flow.setSelectedModelOptions}
       runtimeMode={flow.runtimeMode}
       onUpdateRuntimeMode={flow.setRuntimeMode}
+      requestTags={{ value: flow.requestTags, onChange: flow.setRequestTags }}
       onClose={() => navigation.goBack()}
     />
   );

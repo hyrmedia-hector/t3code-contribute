@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import {
   EventId,
   type ManagedPolicySummary,
+  IssueTrackerKind,
   type ModelSelection,
   type OrchestrationV2AppThread,
   ProjectId,
@@ -73,18 +74,22 @@ function makeThread(input: {
 
 const grokInstanceId = ProviderInstanceId.make("grok");
 const antigravityInstanceId = ProviderInstanceId.make("antigravity");
+const liteLLMInstanceId = ProviderInstanceId.make("litellm-claude");
 const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   ({
+    ...(instanceId === liteLLMInstanceId
+      ? { orchestrationAdapter: { supportsRequestTags: true } }
+      : {}),
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
       } as ServerProvider),
     },
-  }) as ProviderInstance;
+  }) as unknown as ProviderInstance;
 
 const noWorkspace = { folders: [], extraRoots: [] };
 const trackedWorkspace = {
@@ -212,6 +217,48 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
       assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");
+    }),
+  );
+
+  it.effect("passes the project name and linked Jira keys to a LiteLLM worktree", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const issueLink = {
+        projectId,
+        host: "issues.example",
+        scope: "ENG",
+        key: "ENG-42",
+        url: "https://issues.example/browse/ENG-42",
+        displayKey: "ENG-42",
+        title: "Issue title",
+        source: "manual",
+        linkedAt: DateTime.formatIso(now),
+      } as const;
+      const thread = {
+        ...makeThread({ now, worktreePath: "/work" }),
+        requestTags: ["env:dev"],
+        issues: [
+          { ...issueLink, tracker: IssueTrackerKind.make("jira") },
+          { ...issueLink, tracker: IssueTrackerKind.make("linear"), displayKey: "LIN-3" },
+        ],
+      };
+      const resolve = (thread: OrchestrationV2AppThread) =>
+        policy.resolve({
+          thread,
+          modelSelection: { ...modelSelection, instanceId: liteLLMInstanceId },
+        });
+      const linked = yield* resolve(thread);
+      assert.deepEqual(linked.requestTags, ["env:dev"]);
+      assert.deepEqual(linked.requestTagContext, {
+        projectTitle: "Project",
+        jiraIssueKeys: ["ENG-42"],
+      });
+      assert.deepEqual(
+        (yield* resolve({ ...thread, issues: [] })).requestTagContext?.jiraIssueKeys,
+        [],
+      );
+      assert.notProperty(yield* policy.resolve({ thread, modelSelection }), "requestTagContext");
     }),
   );
 });

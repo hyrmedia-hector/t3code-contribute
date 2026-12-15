@@ -10,9 +10,11 @@ import {
 } from "@t3tools/contracts";
 import {
   changeDraftProject,
+  createDraft,
   editDraft,
   scheduledTaskDefaultModel,
   DEFAULT_SCHEDULE,
+  hasScheduledTaskDraftChanges,
   scheduleDraftForTask,
   scheduleFromDraft,
 } from "./scheduledTaskDraft";
@@ -46,6 +48,20 @@ describe("scheduleDraftForTask", () => {
     expect(
       scheduleFromDraft({ ...draft, filters: [{ id: "f1", path: "", op: "exists", value: "" }] }),
     ).toBeNull();
+  });
+});
+
+describe("request tags", () => {
+  it("loads from the task and counts as a draft change", () => {
+    const initial = { ...createDraft(null, null), requestTags: ["team-a"] };
+    const task = {
+      schedule: { type: "interval", everyMs: 60_000 },
+      workspaceStrategy: { type: "root" },
+      requestTags: ["x"],
+    } as unknown as ScheduledTask;
+    expect(editDraft(task).requestTags).toEqual(["x"]);
+    expect(hasScheduledTaskDraftChanges(initial, { ...initial })).toBe(false);
+    expect(hasScheduledTaskDraftChanges(initial, { ...initial, requestTags: [] })).toBe(true);
   });
 });
 

@@ -40,6 +40,7 @@ export interface ProjectThreadStartTurnSpec {
   readonly startFromOrigin: boolean;
   /** Tracked repositories a new worktree takes, by path; absent leaves the choice to the server. */
   readonly worktreeRepositories?: ReadonlyArray<string>;
+  readonly requestTags?: ReadonlyArray<string>;
 }
 
 export function buildProjectThreadStartTurnInput(
@@ -66,6 +67,7 @@ export function buildProjectThreadStartTurnInput(
     titleSeed: title,
     runtimeMode: spec.runtimeMode,
     interactionMode: spec.interactionMode,
+    ...(spec.requestTags?.length ? { requestTags: spec.requestTags } : {}),
     bootstrap: {
       createThread: {
         projectId: spec.projectId,

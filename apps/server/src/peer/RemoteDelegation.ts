@@ -366,6 +366,9 @@ const make = Effect.gen(function* () {
           modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
+          ...(parent.thread.requestTags === undefined
+            ? {}
+            : { requestTags: parent.thread.requestTags }),
           // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
           ...(input.isolation === "worktree"
             ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
