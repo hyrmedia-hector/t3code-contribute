@@ -457,6 +457,14 @@ export const messageHitsQuery = (
               ORDER BY orchestration_v2_message_search.rowid DESC
               LIMIT 1 OFFSET ${MESSAGE_CANDIDATE_LIMIT - 1}
             ), 0)
+            ${
+              projectIds === null
+                ? sql``
+                : sql`
+                  -- SQLite can defer the eligible join until after the JSON and run checks.
+                  AND messages.thread_id IN (SELECT thread_id FROM eligible)
+                `
+            }
             AND ${nonPlaceholderMessageCondition(sql)}
         `
     }
