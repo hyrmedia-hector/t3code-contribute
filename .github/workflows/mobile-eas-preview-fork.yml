@@ -224,7 +224,10 @@ jobs:
           eas-version: latest
           eas-cache: false
           token: ${{ secrets.EXPO_PREVIEW_TOKEN }}
-          packager: npm
+          packager: pnpm
+        env:
+          # Skip optional native builds only for the separate EAS CLI install.
+          pnpm_config_ignore_scripts: "true"
 
       - name: Pull preview environment variables
         if: steps.expo-token.outputs.present == 'true'
@@ -252,7 +255,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_PREVIEW_TOKEN }}
         run: |
-          hash="$(eas env:exec --non-interactive preview "npx expo-updates fingerprint:generate --platform ios" | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
+          hash="$(eas env:exec --non-interactive preview "pnpm exec expo-updates fingerprint:generate --platform ios" | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
           echo "fingerprint=$hash" >> "$GITHUB_OUTPUT"
           tag="mobile-ios-preview-build/$hash"
           link=""
@@ -289,7 +292,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_PREVIEW_TOKEN }}
         run: |
-          hash="$(eas env:exec --non-interactive preview "npx expo-updates fingerprint:generate --platform android" | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
+          hash="$(eas env:exec --non-interactive preview "pnpm exec expo-updates fingerprint:generate --platform android" | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
           echo "fingerprint=$hash" >> "$GITHUB_OUTPUT"
           tag="mobile-android-preview-build/$hash"
           link=""
