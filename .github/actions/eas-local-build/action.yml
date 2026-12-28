@@ -98,12 +98,15 @@ runs:
       with:
         node-version-file: package.json
 
-    - name: Enable corepack
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Provide Corepack for EAS
       shell: bash
       run: |
-        npm install --global corepack@latest
-        corepack enable
-        pnpm --version
+        mkdir -p "$RUNNER_TEMP/corepack"
+        pnpm --dir "$RUNNER_TEMP/corepack" add corepack@latest
+        echo "$RUNNER_TEMP/corepack/node_modules/.bin" >> "$GITHUB_PATH"
 
     # EAS commands load app.config.ts, whose plugins must resolve. Keep install
     # scripts: some download native assets that the build's fingerprint check hashes.
@@ -124,10 +127,10 @@ runs:
         eas-version: latest
         eas-cache: ${{ inputs.cache }}
         token: ${{ inputs.expo-token }}
-        # npm, not pnpm: this only installs eas-cli into the action's own
-        # tool dir, and pnpm 11 hard-fails that install on dtrace-provider's
-        # ignored build script (no allowBuilds config outside the repo).
-        packager: npm
+        packager: pnpm
+      env:
+        # Skip optional native builds only for the separate EAS CLI install.
+        pnpm_config_ignore_scripts: "true"
 
     - name: Build tools
       if: inputs.platform == 'ios'

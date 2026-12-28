@@ -158,10 +158,10 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_PRODUCTION_TOKEN }}
-          # npm, not pnpm: this only installs eas-cli into the action's own
-          # tool dir, and pnpm 11 hard-fails that install on dtrace-provider's
-          # ignored build script (no allowBuilds config outside the repo).
-          packager: npm
+          packager: pnpm
+        env:
+          # Skip optional native builds only for the separate EAS CLI install.
+          pnpm_config_ignore_scripts: "true"
 
       - name: Pull production environment variables
         if: steps.expo-token.outputs.present == 'true'
@@ -209,7 +209,7 @@ jobs:
             T3CODE_MOBILE_VERSION="$(node -p 'require("./eas.json").build.testflight.env.T3CODE_MOBILE_VERSION')"
             export T3CODE_MOBILE_VERSION
           fi
-          version="$(npx expo config --json --type public | jq -r '.version')"
+          version="$(pnpm exec expo config --json --type public | jq -r '.version')"
           {
             echo "## Manual $MOBILE_BUILD_PROFILE build"
             echo
@@ -231,7 +231,7 @@ jobs:
             T3CODE_MOBILE_VERSION="$(node -p 'require("./eas.json").build.testflight.env.T3CODE_MOBILE_VERSION')"
             export T3CODE_MOBILE_VERSION
           fi
-          version="$(npx expo config --json --type public | jq -r '.version')"
+          version="$(pnpm exec expo config --json --type public | jq -r '.version')"
           hash="$(eas fingerprint:generate --platform ios --environment production --json --non-interactive | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
           {
             echo "ios_build=true"
@@ -248,7 +248,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_PRODUCTION_TOKEN }}
         run: |
-          version="$(npx expo config --json --type public | jq -r '.version')"
+          version="$(pnpm exec expo config --json --type public | jq -r '.version')"
           hash="$(eas fingerprint:generate --platform android --environment production --json --non-interactive | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"
           {
             echo "android_build=true"
@@ -320,7 +320,7 @@ jobs:
               T3CODE_MOBILE_VERSION="$(node -p 'require("./eas.json").build.testflight.env.T3CODE_MOBILE_VERSION')"
               export T3CODE_MOBILE_VERSION
             fi
-            version="$(npx expo config --json --type public | jq -r '.version')"
+            version="$(pnpm exec expo config --json --type public | jq -r '.version')"
             # eas-cli prints an environment-loaded notice to stdout before the
             # JSON even with --json, so discard everything before the document.
             hash="$(eas fingerprint:generate --platform "$platform" --environment production --json --non-interactive | sed -n '/^{/,$p' | jq -er '.hash | select(type == "string" and length > 0)')"

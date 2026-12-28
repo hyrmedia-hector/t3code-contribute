@@ -88,7 +88,10 @@ jobs:
           axe --version
 
       - name: Install foldable simulator controls
-        run: npm install --global agent-device@0.22.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/agent-device"
+          pnpm --dir "$RUNNER_TEMP/agent-device" add agent-device@0.22.0
+          echo "$RUNNER_TEMP/agent-device/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Capture iOS showcase
         run: pnpm screenshots:mobile --platform ios --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}"
